@@ -2,6 +2,11 @@
 
 Kingpin is in prerelease, so versions stay at 0.x until it’s finished.
 
+## v0.24.4 — Mailbox grouping fixed (2026-12-03)
+
+- Fixed: 0.24.3 split Target newsletters into one row per Hide My Email alias. They’re back to a single Target · newsletters & promos row.
+- Hide My Email senders are read correctly whatever shape the forwarding address takes, and two rows never show the same name. If an address can’t be read, it falls under the company’s name instead of making a row per alias.
+
 ## v0.24.3 — Microsoft & Outlook emails grouped (2026-12-03)
 
 - Mailbox → Kinds: Microsoft and Outlook emails are grouped. All single-use and verification codes are one row (Microsoft · sign-in codes), and new-app, unusual sign-in and welcome emails are another (Microsoft · account alerts), however many aliases they went to.

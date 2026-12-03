@@ -24,16 +24,33 @@ const mbSubjKey = s => String(s || '').toLowerCase().replace(/[^\s()<>]*@[^\s()<
 // Hide My Email / Sign in with Apple forward mail from a made-up address per alias, e.g.
 // targetnews_at_em_target_com_x8f2k1@icloud.com — turn it back into the real sender (targetnews@em.target.com),
 // so one newsletter isn't thousands of different "senders".
-const MB_TLD = /^(com|net|org|co|io|us|uk|ca|au|de|fr|biz|info|email|shop|store|app|me|ai|tv|gg|xyz|online|club|ly|to|cc)$/;
+const MB_TLD = /^(com|net|org|edu|gov|io|co|us|uk|ca|au|de|fr|biz|info|mil)$/;
+const MB_RELAY = /@(icloud\.com|me\.com|mac\.com|privaterelay\.appleid\.com)$/;
 function mbReal(fa) {
   const a = String(fa || '').toLowerCase().trim();
-  const m = a.match(/^(.+?)_at_([a-z0-9_.-]+)@(icloud\.com|me\.com|mac\.com|privaterelay\.appleid\.com)$/);
-  if (!m) return a;
-  const parts = m[2].split('_').filter(Boolean);
-  if (parts.length > 2 && !MB_TLD.test(parts[parts.length - 1])) parts.pop();   // the alias's random tag
-  return parts.length >= 2 ? m[1] + '@' + parts.join('.') : a;
+  if (!MB_RELAY.test(a)) return a;
+  const local = a.split('@')[0], i = local.indexOf('_at_');
+  if (i < 1) return a;
+  // after “_at_”: the sender's domain with . turned into _ (or kept), then the alias's own tag in some form —
+  // so the domain ends at the LAST piece that is a real domain ending (com, net, …); everything after is the tag
+  const parts = local.slice(i + 4).split(/[_.]/).filter(Boolean);
+  // the domain ends at the FIRST real ending (com, net, …) — the tag after it can be anything, even “uk”
+  let end = -1;
+  for (let j = 1; j < parts.length; j++) {
+    const m = parts[j].match(/^([a-z]+)(?=$|[^a-z])/);   // “com”, or “com-x8f2” / “com=” when the tag is glued on
+    if (m && MB_TLD.test(m[1]) && /^[a-z0-9-]+$/.test(parts[j - 1]) && (m[1] === parts[j] || /^(com|net|org)$/.test(m[1]) || !/^-/.test(parts[j].slice(m[1].length)))) {
+      end = j; const glued = m[1] !== parts[j]; parts[j] = m[1];
+      // co.uk, ac.uk, gov.au …: a two-letter country right after co/ac/gov/ne/or
+      if (!glued && /^(co|ac|gov|ne|or)$/.test(m[1]) && /^[a-z]{2}$/.test(parts[j + 1] || '') && j + 1 < parts.length) end = j + 1;
+      break;
+    }
+  }
+  if (end < 1) return a;
+  return local.slice(0, i) + '@' + parts.slice(0, end + 1).join('.');
 }
 const mbFrom = x => x.ra || (x.ra = mbReal(x.fa));
+// the From group: the real address, or — if a relay address can't be read — the company name, never one row per alias
+const mbFromKey = x => { const ra = mbFrom(x); return MB_RELAY.test(ra) && ra.includes('_at_') ? mbBrand(x) + ' (via Hide My Email)' : ra; };
 // Who an email is from, as a name: a store Kingpin knows, else the sender's display name or site
 // companies that send from several domains or under several names (Outlook, “Microsoft account”, …)
 const MB_CO = [[/(^|\.)(microsoft|microsoftonline|outlook|live|hotmail|msn|office|office365|xbox|skype|bing|onedrive)\.(com|net)$/, 'Microsoft'],
@@ -42,17 +59,20 @@ const MB_CO = [[/(^|\.)(microsoft|microsoftonline|outlook|live|hotmail|msn|offic
   [/(^|\.)(stripe)\.com$/, 'Stripe'], [/(^|\.)(shopify)\.com$/, 'Shopify'], [/(^|\.)(x|twitter)\.com$/, 'X']];
 function mbBrand(x) {
   if (x.br) return x.br;
-  const ra = mbFrom(x), dom = ra.split('@')[1] || '', site = mbSite(ra);
+  const ra = mbFrom(x), dom = ra.split('@')[1] || '', site = mbSite(ra), relay = MB_RELAY.test(ra) && ra.includes('_at_');
   let st = 'other';
   try { st = Parser.detectStore(ra, '', ''); } catch (e) {}
-  // a person writing from their own Gmail / Outlook / iCloud address is that person, not the company
-  if (/^(gmail|googlemail|hotmail|outlook|live|msn|icloud|me|mac|yahoo|aol|proton|protonmail|pm)\.(com|me|net)$/.test(dom) && !/(^|[._-])(no-?reply|notifications?|alerts?|support|team|security|account)/.test(ra.split('@')[0])) {
+  // a person writing from their own Gmail / Outlook / iCloud address is that person, not the company (never a Hide My Email relay)
+  if (!relay && /^(gmail|googlemail|hotmail|outlook|live|msn|icloud|me|mac|yahoo|aol|proton|protonmail|pm)\.(com|me|net)$/.test(dom) && !/(^|[._-])(no-?reply|notifications?|alerts?|support|team|security|account)/.test(ra.split('@')[0])) {
     x.bk = 'person:' + ra; return (x.br = String(x.fn || '').trim() || ra);
   }
-  const co = MB_CO.find(([re]) => re.test(dom));
-  x.bk = st && st !== 'other' ? 'store:' + st : co ? 'co:' + co[1] : 'site:' + site;      // what groups it
-  return (x.br = st && st !== 'other' ? storeLabel(st) : co ? co[1]
-    : (String(x.fn || '').replace(/\s*(black friday|cyber monday|deals?|news(letter)?|offers?|sale|team|support|customer service|accounts?|security|notifications?|no-?reply|alerts?)\s*$/i, '').trim() || site || 'Unknown'));
+  const co = relay ? null : MB_CO.find(([re]) => re.test(dom));   // the relay's own @icloud.com says nothing about the sender
+  let br = st && st !== 'other' ? storeLabel(st) : co ? co[1]
+    : (String(x.fn || '').replace(/\s*(black friday|cyber monday|deals?|news(letter)?|offers?|sale|team|support|customer service|accounts?|security|notifications?|no-?reply|alerts?)\s*$/i, '').trim() || site || 'Unknown');
+  // a relay address that couldn't be read: the sender's name still says which company it is
+  if (relay && (!st || st === 'other') && !co) { let s2 = 'other'; try { s2 = Parser.detectStore('', br, ''); } catch (e) {} if (s2 && s2 !== 'other') { st = s2; br = storeLabel(s2); } }
+  x.bk = st && st !== 'other' ? 'store:' + st : co ? 'co:' + co[1] : relay ? 'name:' + br.toLowerCase() : 'site:' + site;
+  return (x.br = br);
 }
 const MB_KIND = { code: 'sign-in codes', news: 'newsletters & promos', confirmed: 'order confirmations', shipped: 'shipping updates', out: 'out for delivery', delivered: 'delivered',
   cancelled: 'cancellations', refunded: 'refunds', ready: 'ready for pickup', declined: 'payment problems', paid: 'payments & receipts', reminder: 'reminders',
@@ -72,10 +92,11 @@ function mbKind(x) {
     if (st) t = MB_KIND[st] ? st : 'order';
     else if (/password|sign[- ]?in|log[- ]?in|security|new (app|device)|app\(s\)|connected to your|unusual|suspicious|recover|two[- ]step|2fa|authenticat|account (update|change|created|was|has been|is)|your (\w+ )?account|welcome to/i.test(s)) t = 'account';
   }
-  if (t) { x.kl = `${brand} · ${MB_KIND[t]}`; return (x.k = x.bk + '|' + t); }
+  const gk = x.bk.startsWith('person:') ? x.bk : 'b:' + brand.toLowerCase();   // by the name shown, so two rows never look the same
+  if (t) { x.kl = `${brand} · ${MB_KIND[t]}`; return (x.k = gk + '|' + t); }
   // anything else (support tickets, personal mail…): grouped by its subject, so each conversation stays findable
   x.kl = `${brand} · ${String(s || '(no subject)').replace(/^\s*((re|fwd?|fw)\s*:\s*)+/i, '').replace(/[^\s()<>]*@[^\s()<>]*/g, '…').replace(/(^|\s)[#№]?\s?[A-Za-z]{0,4}\d[\d-]{2,}\w*/g, '$1#…').slice(0, 90)}`;
-  return (x.k = x.bk + '|' + mbSubjKey(s));
+  return (x.k = gk + '|' + mbSubjKey(s));
 }
 function mbKindLabel(x) { mbKind(x); return x.kl; }
 
@@ -144,7 +165,7 @@ function mbFiltered(skipFocus) {
   return MB.rows.filter(x => {
     if (x.t < t0 || x.t > t1) return false;
     if (MB.unread && x.seen) return false;
-    if (f && (f.by === 'to' ? x.to !== f.v : f.by === 'from' ? mbFrom(x) !== f.v : mbKind(x) !== f.v)) return false;
+    if (f && (f.by === 'to' ? x.to !== f.v : f.by === 'from' ? mbFromKey(x) !== f.v : mbKind(x) !== f.v)) return false;
     if (!words.length) return true;
     if (srv && srv.has(x.uid)) return true;
     const hay = (x.fn + ' ' + x.fa + ' ' + mbFrom(x) + ' ' + x.to + ' ' + x.s).toLowerCase();
@@ -159,7 +180,7 @@ function mbSorted(list) {
 function mbGroups(list, by) {
   const m = new Map();
   for (const x of list) {
-    const k = by === 'to' ? x.to || '(no address)' : by === 'from' ? mbFrom(x) || '(unknown sender)' : mbKind(x);
+    const k = by === 'to' ? x.to || '(no address)' : by === 'from' ? mbFromKey(x) || '(unknown sender)' : mbKind(x);
     let g = m.get(k); if (!g) m.set(k, g = { k, n: 0, z: 0, t: 0, x, unread: 0 });
     g.n++; g.z += x.z; if (x.t > g.t) { g.t = x.t; g.x = x; } if (!x.seen) g.unread++;
   }
@@ -285,12 +306,12 @@ function mbWire(pg, list, base) {
     const by = MB.view, k = (gc || e.target.closest('[data-mbg]') || {}).dataset;
     if (!k) return;
     const v = gc ? gc.dataset.mbgc : k.mbg;
-    const inG = base.filter(x => (by === 'to' ? (x.to || '(no address)') : by === 'from' ? (mbFrom(x) || '(unknown sender)') : mbKind(x)) === v);
+    const inG = base.filter(x => (by === 'to' ? (x.to || '(no address)') : by === 'from' ? (mbFromKey(x) || '(unknown sender)') : mbKind(x)) === v);
     if (gc) { const on = gc.checked; inG.forEach(x => on ? MB.sel.add(x.uid) : MB.sel.delete(x.uid)); mbRender(); return; }
     MB.f = { by, v, label: by === 'type' ? mbKindLabel(inG[0]) : by === 'from' && inG[0].fn ? `${inG[0].fn} (${v})` : v }; MB.show = 200; mbRender(); window.scrollTo(0, 0);
   });
   // group checkboxes show whether the whole group is selected
-  pg.querySelectorAll('[data-mbgc]').forEach(c => { const v = c.dataset.mbgc, by = MB.view; const inG = base.filter(x => (by === 'to' ? (x.to || '(no address)') : by === 'from' ? (mbFrom(x) || '(unknown sender)') : mbKind(x)) === v); const n = inG.filter(x => MB.sel.has(x.uid)).length; c.checked = n && n === inG.length; c.indeterminate = n > 0 && n < inG.length; });
+  pg.querySelectorAll('[data-mbgc]').forEach(c => { const v = c.dataset.mbgc, by = MB.view; const inG = base.filter(x => (by === 'to' ? (x.to || '(no address)') : by === 'from' ? (mbFromKey(x) || '(unknown sender)') : mbKind(x)) === v); const n = inG.filter(x => MB.sel.has(x.uid)).length; c.checked = n && n === inG.length; c.indeterminate = n > 0 && n < inG.length; });
 }
 
 /* ---------- delete ---------- */
@@ -338,7 +359,7 @@ function mbOpen(uid, list) {
     $('#mrSim').onclick = e => {
       const b = e.target.closest('[data-mrf]'); const x = MB.rows.find(r => r.uid === MBR.uid); if (!b || !x) return;
       const f = b.dataset.mrf;
-      if (f === 'to') mbFocus('to', x.to, x.to); else if (f === 'from') mbFocus('from', mbFrom(x), `${mbBrand(x)} (${mbFrom(x)})`); else mbFocus('type', mbKind(x), mbKindLabel(x));
+      if (f === 'to') mbFocus('to', x.to, x.to); else if (f === 'from') mbFocus('from', mbFromKey(x), `${mbBrand(x)} (${mbFrom(x)})`); else mbFocus('type', mbKind(x), mbKindLabel(x));
     };
     $('#mrFiles').onclick = e => { const b = e.target.closest('[data-mrfile]'); if (b) mbFileAct(b.dataset.mrfile, b.dataset.do); };
     $('#mrPics').onclick = e => {
