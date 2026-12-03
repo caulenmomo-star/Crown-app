@@ -1,6 +1,10 @@
 /* Kingpin - release notes. Kingpin is in prerelease, so versions stay at 0.x until it's finished. */
 'use strict';
 const CHANGELOG = [
+  { v: '0.24.2', date: '2026-12-03', title: 'Mailbox groups that make sense', items: [
+    'Mailbox → From: emails forwarded by Hide My Email are shown under their real sender, so every copy of Target’s newsletter is one sender (targetnews@em.target.com), not thousands.',
+    'Mailbox → Kinds: emails are grouped by company and type, such as Target · newsletters & promos, order confirmations, shipping updates, cancellations, and account & security. Every Black Friday or weekly-ad campaign lands in one newsletters row you can select and delete in one go. Support tickets and personal mail still get their own rows.',
+  ] },
   { v: '0.24.1', date: '2026-11-18', title: 'Walmart emails never left behind', items: [
     'If an inbox is saved to sync only some stores (say Target), the Sync button now notices Walmart order emails waiting, ticks Walmart for you and says why, and the banner on Orders offers Track Walmart.',
     'When a sync brings in cancelled orders (like policy-flag cancels), the message says they’re in the Cancelled tab, with a Show button.',

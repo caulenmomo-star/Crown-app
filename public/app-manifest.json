@@ -50,8 +50,8 @@
    "size": 2160
   },
   "changelog.js": {
-   "sha256": "62dd8625be7c0a465585a55788a3351942a4f0b0776e882b9371f34643ff0c6c",
-   "size": 44645
+   "sha256": "e3e8741b4fd6a5315c83189d2758ac8ef6870437c48a508e35e3fab3d99562a5",
+   "size": 45280
   },
   "checkin.js": {
    "sha256": "33daf4b11b05f7e59f29f6a21a3e5fde6759fc164e6211d0655705e2cfa43e93",
@@ -62,7 +62,7 @@
    "size": 6418
   },
   "core.js": {
-   "sha256": "8c3d103cf6a3d775a7e26ed1ff1dfa54ab417e2d0d14ffaf85162d3c4df24dbc",
+   "sha256": "86644a469e89f6fc60a926d5b0c9c9a56e62ec895f535fcee8f2409e8a46eef8",
    "size": 54461
   },
   "ct-icon-180.png": {
@@ -142,8 +142,8 @@
    "size": 589
   },
   "mail.js": {
-   "sha256": "c19bd61d18011f4dcd56059ee8cfb9d158fd7905292998ed029ac100ee9e09e5",
-   "size": 43835
+   "sha256": "6e8ecd3326e4976c87a9ec745b0422183ea18d87ea2204b1f8c4ad714a3283d1",
+   "size": 46848
   },
   "manifest.webmanifest": {
    "sha256": "d80ba98a65d9365ef4196fcf97f3d422d4d1c26752f57b67b54bbd5ac0872afc",
@@ -345,5 +345,5 @@
   "/api/update/check",
   "/api/vault"
  ],
- "version": "0.24.1"
+ "version": "0.24.2"
 }

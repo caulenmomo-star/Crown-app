@@ -2,6 +2,11 @@
 
 Kingpin is in prerelease, so versions stay at 0.x until it’s finished.
 
+## v0.24.2 — Mailbox groups that make sense (2026-12-03)
+
+- Mailbox → From: emails forwarded by Hide My Email are shown under their real sender, so every copy of Target’s newsletter is one sender (targetnews@em.target.com), not thousands.
+- Mailbox → Kinds: emails are grouped by company and type, such as Target · newsletters & promos, order confirmations, shipping updates, cancellations, and account & security. Every Black Friday or weekly-ad campaign lands in one newsletters row you can select and delete in one go. Support tickets and personal mail still get their own rows.
+
 ## v0.24.1 — Walmart emails never left behind (2026-11-18)
 
 - If an inbox is saved to sync only some stores (say Target), the Sync button now notices Walmart order emails waiting, ticks Walmart for you and says why, and the banner on Orders offers Track Walmart.

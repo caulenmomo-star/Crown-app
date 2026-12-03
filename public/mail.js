@@ -21,14 +21,47 @@ const mbPack = x => [x.uid, x.t, x.fn, x.fa, x.to, x.s, x.z, x.seen ? 1 : 0, x.n
 // "the same kind of email": same sender (site), subject with numbers / names taken out; newsletters by sender
 const mbSite = a => { const d = String(a || '').split('@')[1] || ''; const p = d.split('.'); return p.length > 2 && !/^(co|com|org|net)$/.test(p[p.length - 2]) ? p.slice(-2).join('.') : p.length > 2 ? p.slice(-3).join('.') : d; };
 const mbSubjKey = s => String(s || '').toLowerCase().replace(/^\s*((re|fwd?|fw)\s*:\s*)+/g, '').replace(/[#№]?\s*\b[a-z]{0,4}\d[\d-]{2,}\w*/g, '#').replace(/\$\s?\d[\d,.]*/g, '$').replace(/\d+/g, '#').replace(/[^a-z#$&]+/g, ' ').trim();
+// Hide My Email / Sign in with Apple forward mail from a made-up address per alias, e.g.
+// targetnews_at_em_target_com_x8f2k1@icloud.com — turn it back into the real sender (targetnews@em.target.com),
+// so one newsletter isn't thousands of different "senders".
+const MB_TLD = /^(com|net|org|co|io|us|uk|ca|au|de|fr|biz|info|email|shop|store|app|me|ai|tv|gg|xyz|online|club|ly|to|cc)$/;
+function mbReal(fa) {
+  const a = String(fa || '').toLowerCase().trim();
+  const m = a.match(/^(.+?)_at_([a-z0-9_.-]+)@(icloud\.com|me\.com|mac\.com|privaterelay\.appleid\.com)$/);
+  if (!m) return a;
+  const parts = m[2].split('_').filter(Boolean);
+  if (parts.length > 2 && !MB_TLD.test(parts[parts.length - 1])) parts.pop();   // the alias's random tag
+  return parts.length >= 2 ? m[1] + '@' + parts.join('.') : a;
+}
+const mbFrom = x => x.ra || (x.ra = mbReal(x.fa));
+// Who an email is from, as a name: a store Kingpin knows, else the sender's display name or site
+function mbBrand(x) {
+  if (x.br) return x.br;
+  const ra = mbFrom(x), site = mbSite(ra);
+  let st = 'other';
+  try { st = Parser.detectStore(ra, '', ''); } catch (e) {}
+  return (x.br = st && st !== 'other' ? storeLabel(st) : (String(x.fn || '').replace(/\s*(black friday|cyber monday|deals?|news(letter)?|offers?|sale|team|support|customer service)\s*$/i, '').trim() || site || 'Unknown'));
+}
+const MB_KIND = { news: 'newsletters & promos', confirmed: 'order confirmations', shipped: 'shipping updates', out: 'out for delivery', delivered: 'delivered',
+  cancelled: 'cancellations', refunded: 'refunds', ready: 'ready for pickup', declined: 'payment problems', paid: 'payments & receipts', reminder: 'reminders',
+  order: 'order updates', account: 'account & security', survey: 'surveys & reviews' };
+const mbMarketing = x => x.nl || /(^|[._-])(news|newsletter|deals?|offers?|promos?|marketing|mkt|e?mails?|hello|hi|info|weekly|ads?|sales?|specials?|savings|rewards|updates?|digest|shop)([._-]|\d|$)|news|deals|promo/.test(mbFrom(x).split('@')[0])
+  || /@(em|e|email|emails|mail|mailer|mailing|news|newsletter|mkt|marketing|promo|promos|info|deals|offers|engage|comms|t|m)\d*\./.test(mbFrom(x));
+// The kind of email: the same sort of email from the same company is one kind, however many campaigns or addresses it comes through
 function mbKind(x) {
-  if (!x.k) x.k = x.nl ? x.fa + '|news' : mbSite(x.fa) + '|' + mbSubjKey(x.s);
-  return x.k;
+  if (x.k) return x.k;
+  const brand = mbBrand(x), s = String(x.s || '');
+  let t = '';
+  if (/verif|security code|one[- ]time|passcode|password|sign[- ]?in|log[- ]?in|confirm your (email|account)|new device|account (update|change|created)|welcome to/i.test(s)) t = 'account';
+  else if (/survey|review your|rate your|how did we do|tell us what you think|feedback/i.test(s)) t = 'survey';
+  else if (mbMarketing(x)) t = 'news';
+  else { let st = null; try { st = Parser.classifyStatus(s); } catch (e) {} if (st) t = MB_KIND[st] ? st : 'order'; }
+  if (t) { x.kl = `${brand} · ${MB_KIND[t]}`; return (x.k = brand.toLowerCase() + '|' + t); }
+  // anything else (support tickets, personal mail…): grouped by its subject, so each conversation stays findable
+  x.kl = `${brand} · ${String(s || '(no subject)').replace(/^\s*((re|fwd?|fw)\s*:\s*)+/i, '').replace(/(^|\s)[#№]?\s?[A-Za-z]{0,4}\d[\d-]{2,}\w*/g, '$1#…').slice(0, 90)}`;
+  return (x.k = mbSite(mbFrom(x)) + '|' + mbSubjKey(s));
 }
-function mbKindLabel(x) {
-  const who = x.fn || mbSite(x.fa);
-  return x.nl ? `${who} · newsletters & promos` : `${who} · ${String(x.s || '(no subject)').replace(/^\s*((re|fwd?|fw)\s*:\s*)+/i, '').replace(/(^|\s)[#№]?\s?[A-Za-z]{0,4}\d[\d-]{2,}\w*/g, '$1#…').slice(0, 90)}`;
-}
+function mbKindLabel(x) { mbKind(x); return x.kl; }
 
 /* ---------- loading (only what's new; the list is cached on this device, encrypted) ---------- */
 function mbDB() {
@@ -95,10 +128,10 @@ function mbFiltered(skipFocus) {
   return MB.rows.filter(x => {
     if (x.t < t0 || x.t > t1) return false;
     if (MB.unread && x.seen) return false;
-    if (f && (f.by === 'to' ? x.to !== f.v : f.by === 'from' ? x.fa !== f.v : mbKind(x) !== f.v)) return false;
+    if (f && (f.by === 'to' ? x.to !== f.v : f.by === 'from' ? mbFrom(x) !== f.v : mbKind(x) !== f.v)) return false;
     if (!words.length) return true;
     if (srv && srv.has(x.uid)) return true;
-    const hay = (x.fn + ' ' + x.fa + ' ' + x.to + ' ' + x.s).toLowerCase();
+    const hay = (x.fn + ' ' + x.fa + ' ' + mbFrom(x) + ' ' + x.to + ' ' + x.s).toLowerCase();
     return words.every(w => hay.includes(w));
   });
 }
@@ -110,7 +143,7 @@ function mbSorted(list) {
 function mbGroups(list, by) {
   const m = new Map();
   for (const x of list) {
-    const k = by === 'to' ? x.to || '(no address)' : by === 'from' ? x.fa || '(unknown sender)' : mbKind(x);
+    const k = by === 'to' ? x.to || '(no address)' : by === 'from' ? mbFrom(x) || '(unknown sender)' : mbKind(x);
     let g = m.get(k); if (!g) m.set(k, g = { k, n: 0, z: 0, t: 0, x, unread: 0 });
     g.n++; g.z += x.z; if (x.t > g.t) { g.t = x.t; g.x = x; } if (!x.seen) g.unread++;
   }
@@ -178,15 +211,15 @@ function mbListHtml(list, words) {
   const th = (k, l, cls) => `<th class="${cls || ''}"><button class="thsort ${MB.sort === k ? 'on' : ''}" data-mbs="${k}">${l}${MB.sort === k ? (MB.dir < 0 ? ' ↓' : ' ↑') : ''}</button></th>`;
   return `<div class="tablewrap"><table class="mbtable"><thead><tr><th class="cb"><input type="checkbox" id="mbAll" ${all ? 'checked' : ''} aria-label="Select all ${rows.length}" title="Select all ${rows.length.toLocaleString()} shown"></th>${th('t', 'Date', 'mb-t')}${th('to', 'Sent to', 'mb-to')}${th('from', 'From', 'mb-from')}${th('s', 'Subject', 'mb-s')}${th('z', 'Size', 'mb-z')}</tr></thead><tbody>
     ${shown.map((x, i) => `<tr data-mb="${x.uid}" data-i="${i}" class="${MB.sel.has(x.uid) ? 'sel' : ''} ${x.seen ? '' : 'unread'}"><td class="cb"><input type="checkbox" data-mbc="${x.uid}" ${MB.sel.has(x.uid) ? 'checked' : ''} aria-label="Select"></td>
-      <td class="mb-t small">${mbWhen(x.t)}</td><td class="mb-to ellipsis" title="${esc(x.to)}">${mbHi(x.to, words)}</td><td class="mb-from ellipsis" title="${esc(x.fa)}">${mbHi(x.fn || x.fa, words)}</td><td class="mb-s ellipsis">${x.nl ? '<span class="mbnl" title="Newsletter / promo">▤</span>' : ''}${mbHi(x.s || '(no subject)', words)}</td><td class="mb-z small muted">${fmtSize(x.z)}</td></tr>`).join('')}
+      <td class="mb-t small">${mbWhen(x.t)}</td><td class="mb-to ellipsis" title="${esc(x.to)}">${mbHi(x.to, words)}</td><td class="mb-from ellipsis" title="${esc(mbFrom(x))}">${mbHi(x.fn || x.fa, words)}</td><td class="mb-s ellipsis">${x.nl ? '<span class="mbnl" title="Newsletter / promo">▤</span>' : ''}${mbHi(x.s || '(no subject)', words)}</td><td class="mb-z small muted">${fmtSize(x.z)}</td></tr>`).join('')}
   </tbody></table></div>${rows.length > shown.length ? `<div class="mbmore"><span class="small muted">Showing ${shown.length.toLocaleString()} of ${rows.length.toLocaleString()}</span><button class="sm" id="mbMore">Show ${Math.min(500, rows.length - shown.length).toLocaleString()} more</button></div>` : ''}`;
 }
 function mbGroupsHtml(gs) {
   if (!gs.length) return `<div class="empty">${MB.loading ? 'Loading…' : 'No emails match.'}</div>`;
   const by = MB.view, top = gs.slice(0, 400);
-  const lbl = g => by === 'type' ? mbKindLabel(g.x) : by === 'from' ? (g.x.fn ? `${g.x.fn} <span class="faint">${esc(g.k)}</span>` : esc(g.k)) : esc(g.k);
+  const lbl = g => by === 'type' ? mbKindLabel(g.x) : by === 'from' ? `${esc(mbBrand(g.x))} <span class="faint">${esc(g.k)}</span>` : esc(g.k);
   const sortSel = `<select id="mbGSort" class="mbgsort">${[['n', 'Most emails'], ['z', 'Most space'], ['t', 'Newest'], ['a', 'A–Z']].map(([k, l]) => `<option value="${k}" ${MB.gsort === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
-  return `<div class="mbghead"><span class="small muted">${plural(gs.length, by === 'to' ? 'address' : by === 'from' ? 'sender' : 'kind', by === 'to' ? 'addresses' : null)}${by === 'type' ? ' — the same email over and over shows up as one row' : ''}</span><div class="spacer"></div>${sortSel}</div>
+  return `<div class="mbghead"><span class="small muted">${plural(gs.length, by === 'to' ? 'address' : by === 'from' ? 'sender' : 'kind', by === 'to' ? 'addresses' : null)}${by === 'type' ? ' — each company’s newsletters, orders and shipping emails are grouped' : ''}</span><div class="spacer"></div>${sortSel}</div>
     <div class="mbgroups">${top.map(g => { const ids = MB.rows.length ? null : null; return `<div class="mbg" data-mbg="${esc(g.k)}"><input type="checkbox" data-mbgc="${esc(g.k)}" aria-label="Select all ${g.n}" title="Select all ${g.n}"><div class="mbgmain"><div class="ellipsis mbgname">${by === 'type' ? esc(lbl(g)) : lbl(g)}</div><div class="small muted ellipsis">${by === 'to' ? `${esc(g.x.fn || g.x.fa)} · ${esc(g.x.s)}` : by === 'from' ? esc(g.x.s) : `to ${esc(g.x.to)}`}</div></div><div class="mbgnum"><b>${g.n.toLocaleString()}</b><span class="small muted">${fmtSize(g.z)} · ${mbWhen(g.t)}</span></div>${by === 'to' ? `<button class="ghost sm icopy" data-mbcopy="${esc(g.k)}" title="Copy address">⧉</button>` : ''}</div>`; }).join('')}</div>
     ${gs.length > top.length ? `<div class="small muted mbmore">Showing the top 400 — search to narrow it down.</div>` : ''}`;
 }
@@ -236,12 +269,12 @@ function mbWire(pg, list, base) {
     const by = MB.view, k = (gc || e.target.closest('[data-mbg]') || {}).dataset;
     if (!k) return;
     const v = gc ? gc.dataset.mbgc : k.mbg;
-    const inG = base.filter(x => (by === 'to' ? (x.to || '(no address)') : by === 'from' ? (x.fa || '(unknown sender)') : mbKind(x)) === v);
+    const inG = base.filter(x => (by === 'to' ? (x.to || '(no address)') : by === 'from' ? (mbFrom(x) || '(unknown sender)') : mbKind(x)) === v);
     if (gc) { const on = gc.checked; inG.forEach(x => on ? MB.sel.add(x.uid) : MB.sel.delete(x.uid)); mbRender(); return; }
     MB.f = { by, v, label: by === 'type' ? mbKindLabel(inG[0]) : by === 'from' && inG[0].fn ? `${inG[0].fn} (${v})` : v }; MB.show = 200; mbRender(); window.scrollTo(0, 0);
   });
   // group checkboxes show whether the whole group is selected
-  pg.querySelectorAll('[data-mbgc]').forEach(c => { const v = c.dataset.mbgc, by = MB.view; const inG = base.filter(x => (by === 'to' ? (x.to || '(no address)') : by === 'from' ? (x.fa || '(unknown sender)') : mbKind(x)) === v); const n = inG.filter(x => MB.sel.has(x.uid)).length; c.checked = n && n === inG.length; c.indeterminate = n > 0 && n < inG.length; });
+  pg.querySelectorAll('[data-mbgc]').forEach(c => { const v = c.dataset.mbgc, by = MB.view; const inG = base.filter(x => (by === 'to' ? (x.to || '(no address)') : by === 'from' ? (mbFrom(x) || '(unknown sender)') : mbKind(x)) === v); const n = inG.filter(x => MB.sel.has(x.uid)).length; c.checked = n && n === inG.length; c.indeterminate = n > 0 && n < inG.length; });
 }
 
 /* ---------- delete ---------- */
@@ -289,7 +322,7 @@ function mbOpen(uid, list) {
     $('#mrSim').onclick = e => {
       const b = e.target.closest('[data-mrf]'); const x = MB.rows.find(r => r.uid === MBR.uid); if (!b || !x) return;
       const f = b.dataset.mrf;
-      if (f === 'to') mbFocus('to', x.to, x.to); else if (f === 'from') mbFocus('from', x.fa, x.fn ? `${x.fn} (${x.fa})` : x.fa); else mbFocus('type', mbKind(x), mbKindLabel(x));
+      if (f === 'to') mbFocus('to', x.to, x.to); else if (f === 'from') mbFocus('from', mbFrom(x), `${mbBrand(x)} (${mbFrom(x)})`); else mbFocus('type', mbKind(x), mbKindLabel(x));
     };
     $('#mrFiles').onclick = e => { const b = e.target.closest('[data-mrfile]'); if (b) mbFileAct(b.dataset.mrfile, b.dataset.do); };
     $('#mrPics').onclick = e => {
