@@ -20,7 +20,7 @@ const mbRow = r => ({ uid: r[0], t: r[1], fn: r[2], fa: r[3], to: r[4], s: r[5],
 const mbPack = x => [x.uid, x.t, x.fn, x.fa, x.to, x.s, x.z, x.seen ? 1 : 0, x.nl ? 1 : 0];
 // "the same kind of email": same sender (site), subject with numbers / names taken out; newsletters by sender
 const mbSite = a => { const d = String(a || '').split('@')[1] || ''; const p = d.split('.'); return p.length > 2 && !/^(co|com|org|net)$/.test(p[p.length - 2]) ? p.slice(-2).join('.') : p.length > 2 ? p.slice(-3).join('.') : d; };
-const mbSubjKey = s => String(s || '').toLowerCase().replace(/^\s*((re|fwd?|fw)\s*:\s*)+/g, '').replace(/[#№]?\s*\b[a-z]{0,4}\d[\d-]{2,}\w*/g, '#').replace(/\$\s?\d[\d,.]*/g, '$').replace(/\d+/g, '#').replace(/[^a-z#$&]+/g, ' ').trim();
+const mbSubjKey = s => String(s || '').toLowerCase().replace(/[^\s()<>]*@[^\s()<>]*/g, ' @ ').replace(/^\s*((re|fwd?|fw)\s*:\s*)+/g, '').replace(/[#№]?\s*\b[a-z]{0,4}\d[\d-]{2,}\w*/g, '#').replace(/\$\s?\d[\d,.]*/g, '$').replace(/\d+/g, '#').replace(/[^a-z#$&]+/g, ' ').trim();
 // Hide My Email / Sign in with Apple forward mail from a made-up address per alias, e.g.
 // targetnews_at_em_target_com_x8f2k1@icloud.com — turn it back into the real sender (targetnews@em.target.com),
 // so one newsletter isn't thousands of different "senders".
@@ -35,16 +35,28 @@ function mbReal(fa) {
 }
 const mbFrom = x => x.ra || (x.ra = mbReal(x.fa));
 // Who an email is from, as a name: a store Kingpin knows, else the sender's display name or site
+// companies that send from several domains or under several names (Outlook, “Microsoft account”, …)
+const MB_CO = [[/(^|\.)(microsoft|microsoftonline|outlook|live|hotmail|msn|office|office365|xbox|skype|bing|onedrive)\.(com|net)$/, 'Microsoft'],
+  [/(^|\.)(google|gmail|youtube|googlemail)\.com$/, 'Google'], [/(^|\.)(apple|icloud|me)\.com$/, 'Apple'], [/(^|\.)(paypal)\.com$/, 'PayPal'],
+  [/(^|\.)(discord|discordapp)\.com$/, 'Discord'], [/(^|\.)(yahoo|aol)\.com$/, 'Yahoo'], [/(^|\.)(facebookmail|facebook|instagram|meta)\.com$/, 'Meta'],
+  [/(^|\.)(stripe)\.com$/, 'Stripe'], [/(^|\.)(shopify)\.com$/, 'Shopify'], [/(^|\.)(x|twitter)\.com$/, 'X']];
 function mbBrand(x) {
   if (x.br) return x.br;
-  const ra = mbFrom(x), site = mbSite(ra);
+  const ra = mbFrom(x), dom = ra.split('@')[1] || '', site = mbSite(ra);
   let st = 'other';
   try { st = Parser.detectStore(ra, '', ''); } catch (e) {}
-  return (x.br = st && st !== 'other' ? storeLabel(st) : (String(x.fn || '').replace(/\s*(black friday|cyber monday|deals?|news(letter)?|offers?|sale|team|support|customer service)\s*$/i, '').trim() || site || 'Unknown'));
+  // a person writing from their own Gmail / Outlook / iCloud address is that person, not the company
+  if (/^(gmail|googlemail|hotmail|outlook|live|msn|icloud|me|mac|yahoo|aol|proton|protonmail|pm)\.(com|me|net)$/.test(dom) && !/(^|[._-])(no-?reply|notifications?|alerts?|support|team|security|account)/.test(ra.split('@')[0])) {
+    x.bk = 'person:' + ra; return (x.br = String(x.fn || '').trim() || ra);
+  }
+  const co = MB_CO.find(([re]) => re.test(dom));
+  x.bk = st && st !== 'other' ? 'store:' + st : co ? 'co:' + co[1] : 'site:' + site;      // what groups it
+  return (x.br = st && st !== 'other' ? storeLabel(st) : co ? co[1]
+    : (String(x.fn || '').replace(/\s*(black friday|cyber monday|deals?|news(letter)?|offers?|sale|team|support|customer service|accounts?|security|notifications?|no-?reply|alerts?)\s*$/i, '').trim() || site || 'Unknown'));
 }
-const MB_KIND = { news: 'newsletters & promos', confirmed: 'order confirmations', shipped: 'shipping updates', out: 'out for delivery', delivered: 'delivered',
+const MB_KIND = { code: 'sign-in codes', news: 'newsletters & promos', confirmed: 'order confirmations', shipped: 'shipping updates', out: 'out for delivery', delivered: 'delivered',
   cancelled: 'cancellations', refunded: 'refunds', ready: 'ready for pickup', declined: 'payment problems', paid: 'payments & receipts', reminder: 'reminders',
-  order: 'order updates', account: 'account & security', survey: 'surveys & reviews' };
+  order: 'order updates', account: 'account alerts', survey: 'surveys & reviews' };
 const mbMarketing = x => x.nl || /(^|[._-])(news|newsletter|deals?|offers?|promos?|marketing|mkt|e?mails?|hello|hi|info|weekly|ads?|sales?|specials?|savings|rewards|updates?|digest|shop)([._-]|\d|$)|news|deals|promo/.test(mbFrom(x).split('@')[0])
   || /@(em|e|email|emails|mail|mailer|mailing|news|newsletter|mkt|marketing|promo|promos|info|deals|offers|engage|comms|t|m)\d*\./.test(mbFrom(x));
 // The kind of email: the same sort of email from the same company is one kind, however many campaigns or addresses it comes through
@@ -52,14 +64,18 @@ function mbKind(x) {
   if (x.k) return x.k;
   const brand = mbBrand(x), s = String(x.s || '');
   let t = '';
-  if (/verif|security code|one[- ]time|passcode|password|sign[- ]?in|log[- ]?in|confirm your (email|account)|new device|account (update|change|created)|welcome to/i.test(s)) t = 'account';
+  if (/\b(code|otp|pin)\b|verif|passcode|one[- ]time|single[- ]use|confirm your (email|address|account)/i.test(s) && !/promo code|discount code|coupon/i.test(s)) t = 'code';
   else if (/survey|review your|rate your|how did we do|tell us what you think|feedback/i.test(s)) t = 'survey';
   else if (mbMarketing(x)) t = 'news';
-  else { let st = null; try { st = Parser.classifyStatus(s); } catch (e) {} if (st) t = MB_KIND[st] ? st : 'order'; }
-  if (t) { x.kl = `${brand} · ${MB_KIND[t]}`; return (x.k = brand.toLowerCase() + '|' + t); }
+  else {
+    let st = null; try { st = Parser.classifyStatus(s); } catch (e) {}
+    if (st) t = MB_KIND[st] ? st : 'order';
+    else if (/password|sign[- ]?in|log[- ]?in|security|new (app|device)|app\(s\)|connected to your|unusual|suspicious|recover|two[- ]step|2fa|authenticat|account (update|change|created|was|has been|is)|your (\w+ )?account|welcome to/i.test(s)) t = 'account';
+  }
+  if (t) { x.kl = `${brand} · ${MB_KIND[t]}`; return (x.k = x.bk + '|' + t); }
   // anything else (support tickets, personal mail…): grouped by its subject, so each conversation stays findable
-  x.kl = `${brand} · ${String(s || '(no subject)').replace(/^\s*((re|fwd?|fw)\s*:\s*)+/i, '').replace(/(^|\s)[#№]?\s?[A-Za-z]{0,4}\d[\d-]{2,}\w*/g, '$1#…').slice(0, 90)}`;
-  return (x.k = mbSite(mbFrom(x)) + '|' + mbSubjKey(s));
+  x.kl = `${brand} · ${String(s || '(no subject)').replace(/^\s*((re|fwd?|fw)\s*:\s*)+/i, '').replace(/[^\s()<>]*@[^\s()<>]*/g, '…').replace(/(^|\s)[#№]?\s?[A-Za-z]{0,4}\d[\d-]{2,}\w*/g, '$1#…').slice(0, 90)}`;
+  return (x.k = x.bk + '|' + mbSubjKey(s));
 }
 function mbKindLabel(x) { mbKind(x); return x.kl; }
 

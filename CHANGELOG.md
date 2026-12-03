@@ -2,6 +2,11 @@
 
 Kingpin is in prerelease, so versions stay at 0.x until it’s finished.
 
+## v0.24.3 — Microsoft & Outlook emails grouped (2026-12-03)
+
+- Mailbox → Kinds: Microsoft and Outlook emails are grouped. All single-use and verification codes are one row (Microsoft · sign-in codes), and new-app, unusual sign-in and welcome emails are another (Microsoft · account alerts), however many aliases they went to.
+- Grouping now ignores an email address in a subject line, so “code for al*****@icloud.com” doesn’t make a new row per alias. People emailing from Gmail, Outlook or iCloud show under their own name, not as “Google” or “Microsoft”.
+
 ## v0.24.2 — Mailbox groups that make sense (2026-12-03)
 
 - Mailbox → From: emails forwarded by Hide My Email are shown under their real sender, so every copy of Target’s newsletter is one sender (targetnews@em.target.com), not thousands.

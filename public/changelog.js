@@ -1,6 +1,10 @@
 /* Kingpin - release notes. Kingpin is in prerelease, so versions stay at 0.x until it's finished. */
 'use strict';
 const CHANGELOG = [
+  { v: '0.24.3', date: '2026-12-03', title: 'Microsoft & Outlook emails grouped', items: [
+    'Mailbox → Kinds: Microsoft and Outlook emails are grouped. All single-use and verification codes are one row (Microsoft · sign-in codes), and new-app, unusual sign-in and welcome emails are another (Microsoft · account alerts), however many aliases they went to.',
+    'Grouping now ignores an email address in a subject line, so “code for al*****@icloud.com” doesn’t make a new row per alias. People emailing from Gmail, Outlook or iCloud show under their own name, not as “Google” or “Microsoft”.',
+  ] },
   { v: '0.24.2', date: '2026-12-03', title: 'Mailbox groups that make sense', items: [
     'Mailbox → From: emails forwarded by Hide My Email are shown under their real sender, so every copy of Target’s newsletter is one sender (targetnews@em.target.com), not thousands.',
     'Mailbox → Kinds: emails are grouped by company and type, such as Target · newsletters & promos, order confirmations, shipping updates, cancellations, and account & security. Every Black Friday or weekly-ad campaign lands in one newsletters row you can select and delete in one go. Support tickets and personal mail still get their own rows.',
