@@ -585,3 +585,7 @@ $('#expGo').onclick = () => {
   else download(`crown-profiles-${stamp()}.csv`, toCSV(Object.keys(rows[0]), rows), 'text/csv');
   closeDlg('dlgExport'); toast(`Exported ${plural(list.length, 'profile')}`);
 };
+
+// Profiles → Change cards: put another card group's cards on the selected profiles (or the ones on screen)
+$('#swapCardsBtn').onclick = () => openCardAssignForProfiles(selected.size ? 'selected' : 'view');
+$('#selCardsBtn').onclick = () => openCardAssignForProfiles('selected');

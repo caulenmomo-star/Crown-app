@@ -316,47 +316,88 @@ function wireCardAdd() {
   };
 }
 
-/* ---------- assign a group to profiles ---------- */
-let cardAssign = { group: '', scope: 'all', per: 1 };
-function cardsForAssign() { return (state.cards || []).filter(c => (cardAssign.onlySel ? cardSel.has(c.id) : c.groupId === cardAssign.group) && !cardExpired(c) && c.status !== 'dead').sort((a, b) => (a.status === 'unused' ? 0 : 1) - (b.status === 'unused' ? 0 : 1)); }
+/* ---------- assign a group to profiles (from Cards, or Profiles → Change cards) ---------- */
+let cardAssign = { group: '', scope: 'all', per: 1, move: false };
+// cards to hand out: not expired or dead; ones no OTHER profile is using first, then unused before used
+const caaShared = new Set();   // cards (ids) already on profiles outside this change
+function cardsForAssign() {
+  caaShared.clear();
+  const tIds = new Set(assignTargets().map(p => p.id)), onOthers = new Set();
+  for (const p of state.profiles) if (!tIds.has(p.id)) { const d = cardDigits(p.cardNumber); if (d) onOthers.add(d); }
+  const rank = c => (onOthers.has(cardDigits(c.number)) ? 2 : 0) + (c.status === 'unused' ? 0 : 1);
+  return (state.cards || []).filter(c => (cardAssign.onlySel ? cardSel.has(c.id) : c.groupId === cardAssign.group) && !cardExpired(c) && c.status !== 'dead')
+    .map((c, i) => ({ c, i, r: rank(c) })).sort((x, y) => x.r - y.r || x.i - y.i).map(x => { if (onOthers.has(cardDigits(x.c.number))) caaShared.add(x.c.id); return x.c; });
+}
 function assignTargets() {
   const list = state.profiles;
   if (cardAssign.scope === 'selected' && typeof selected !== 'undefined' && selected.size) return list.filter(p => selected.has(p.id));
+  if (cardAssign.scope === 'view' && typeof visibleProfiles === 'function') return visibleProfiles();
   if (cardAssign.scope === 'nocard') return list.filter(p => !cardDigits(p.cardNumber));
   if (/^cat:/.test(cardAssign.scope)) return list.filter(p => p.categoryId === cardAssign.scope.slice(4));
   return list;
 }
+// from Profiles: the selected profiles, or the ones on screen; the card group defaults to one that isn't theirs now
+function openCardAssignForProfiles(scope) {
+  state.cardGroups = state.cardGroups || [];
+  if (!state.cardGroups.length || !(state.cards || []).length) { toast('Add cards first — Checkout → Cards'); return; }
+  cardAssign = { group: '', scope, per: 1, move: false, onlySel: false, fromProfiles: true };
+  const ts = assignTargets(), cur = new Set(ts.map(p => { const d = cardDigits(p.cardNumber); const c = d && (state.cards || []).find(x => cardDigits(x.number) === d); return c ? c.groupId : ''; }));
+  const usable = g => (state.cards || []).some(c => c.groupId === g.id && !cardExpired(c) && c.status !== 'dead');
+  const g = state.cardGroups.find(g => !cur.has(g.id) && usable(g)) || state.cardGroups.find(usable) || state.cardGroups[0];
+  cardAssign.group = g.id;
+  renderCardAssign(); openDlg('dlgCardAssign');
+}
 function openCardAssign(groupId, onlySel) {
   const g0 = cardGroupById(groupId || (state.cardGroups[0] || {}).id || ''); pairProfileGroup(g0);
   const paired = g0 && g0.categoryId && state.profiles.some(p => p.categoryId === g0.categoryId) ? 'cat:' + g0.categoryId : 'all';
-  cardAssign = { group: g0 ? g0.id : '', scope: (typeof selected !== 'undefined' && selected.size) ? 'selected' : paired, per: 1, onlySel: !!(onlySel && cardSel.size) };
+  cardAssign = { group: g0 ? g0.id : '', scope: (typeof selected !== 'undefined' && selected.size) ? 'selected' : paired, per: 1, move: false, onlySel: !!(onlySel && cardSel.size) };
   renderCardAssign(); openDlg('dlgCardAssign');
 }
+const l4 = n => '•••• ' + String(cardDigits(n) || '').slice(-4);
 function renderCardAssign() {
-  const cards = cardsForAssign(), targets = assignTargets(); const need = Math.ceil(targets.length / Math.max(1, cardAssign.per));
+  const cards = cardsForAssign(), targets = assignTargets(), per = Math.max(1, cardAssign.per), need = Math.ceil(targets.length / per);
+  const g = cardGroupById(cardAssign.group), gcat = g && g.categoryId && state.categories.find(c => c.id === g.categoryId);
   const scopes = [['all', `All profiles (${state.profiles.length})`]];
+  if (cardAssign.fromProfiles && typeof visibleProfiles === 'function') scopes.unshift(['view', `Profiles on screen (${visibleProfiles().length})`]);
   if (typeof selected !== 'undefined' && selected.size) scopes.unshift(['selected', `Selected profiles (${selected.size})`]);
   scopes.push(['nocard', `Profiles with no card (${state.profiles.filter(p => !cardDigits(p.cardNumber)).length})`]);
   state.categories.forEach(c => scopes.push(['cat:' + c.id, `Group: ${c.name} (${state.profiles.filter(p => p.categoryId === c.id).length})`]));
-  $('#caaBody').innerHTML = `<div class="fgrid">${cardAssign.onlySel ? `<div class="s4 note small">Using the ${plural(cardSel.size, 'card')} you selected. <button class="linkbtn" id="caaAllGroup">Use a whole group instead</button></div>` : ''}<div class="s2" ${cardAssign.onlySel ? 'hidden' : ''}><label>Card group</label><select id="caaGroup">${state.cardGroups.map(g => `<option value="${g.id}" ${cardAssign.group === g.id ? 'selected' : ''}>${esc(g.name)} (${(state.cards || []).filter(c => c.groupId === g.id).length})</option>`).join('')}</select></div>
+  const shared = cards.slice(0, need).filter(c => caaShared.has(c.id)).length;
+  const moveN = gcat ? targets.filter(p => p.categoryId !== gcat.id).length : 0;
+  const preview = targets.slice(0, 4).map((p, i) => { const c = cards[Math.floor(i / per) % Math.max(1, cards.length)]; return c ? `<div class="li" style="gap:8px;padding:6px 0"><span class="ellipsis" style="flex:1;min-width:0">${esc(p.name || 'Untitled')}</span><span class="small muted mono">${cardDigits(p.cardNumber) ? l4(p.cardNumber) : 'no card'}</span><span class="small muted">→</span><span class="small mono"><b>${l4(c.number)}</b></span></div>` : ''; }).join('');
+  $('#caaBody').innerHTML = `<div class="fgrid">${cardAssign.onlySel ? `<div class="s4 note small">Using the ${plural(cardSel.size, 'card')} you selected. <button class="linkbtn" id="caaAllGroup">Use a whole group instead</button></div>` : ''}<div class="s2" ${cardAssign.onlySel ? 'hidden' : ''}><label>${cardAssign.fromProfiles ? 'New cards from' : 'Card group'}</label><select id="caaGroup">${state.cardGroups.map(g => `<option value="${g.id}" ${cardAssign.group === g.id ? 'selected' : ''}>${esc(g.name)} (${(state.cards || []).filter(c => c.groupId === g.id).length})</option>`).join('')}</select></div>
       <div class="s2"><label>Put onto</label><select id="caaScope">${scopes.map(([v, l]) => `<option value="${v}" ${cardAssign.scope === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
       <div><label>Profiles per card</label><input id="caaPer" inputmode="numeric" value="${esc(cardAssign.per)}"></div></div>
-    <div class="note ${cards.length >= need ? '' : 'warn'} small" style="margin-top:12px">${targets.length} profiles · ${plural(cards.length, 'usable card')} ${cardAssign.onlySel ? 'selected' : 'in the group'} · ${cardAssign.per} per card.${cards.length < need ? ` Not enough cards — need ${need}. Add cards or raise profiles per card.` : ' Cards are spread evenly; each profile’s old card is replaced.'}</div>`;
+    ${gcat && moveN && !cardAssign.onlySel ? `<label class="chk" style="margin-top:12px;display:flex;gap:8px;align-items:center"><input type="checkbox" id="caaMove" ${cardAssign.move ? 'checked' : ''}> Also move ${moveN === targets.length ? 'them' : plural(moveN, 'profile')} into the “${esc(gcat.name)}” profile group</label>` : ''}
+    <div class="note ${cards.length >= need ? '' : 'warn'} small" style="margin-top:12px">${targets.length} profiles · ${plural(cards.length, 'usable card')} ${cardAssign.onlySel ? 'selected' : 'in the group'} · ${per} per card.${cards.length < need ? ` Not enough cards — need ${need}. Add cards or raise profiles per card.` : ` Each profile’s card number, expiry, CVV and name on card are replaced.${shared ? ` ${plural(shared, 'card')} ${shared === 1 ? 'is' : 'are'} already on other profiles too (the group doesn’t have enough free ones).` : ''}`}</div>
+    ${preview && cards.length >= need ? `<div class="list" style="margin-top:10px">${preview}${targets.length > 4 ? `<div class="small muted" style="padding:6px 0">…and ${targets.length - 4} more</div>` : ''}</div>` : ''}`;
+  { const h = $('#dlgCardAssign .dhead'); if (h && h.firstChild && h.firstChild.nodeType === 3) h.firstChild.textContent = cardAssign.fromProfiles ? 'Change cards' : 'Put cards on profiles'; }
   $('#caaGo').disabled = !cards.length || !targets.length || cards.length < need;
-  $('#caaGo').textContent = targets.length ? `Put cards on ${plural(targets.length, 'profile')}` : 'Assign';
-  $('#caaGroup').onchange = e => { cardAssign.group = e.target.value; const g = cardGroupById(e.target.value); if (g && g.categoryId && cardAssign.scope !== 'selected' && state.profiles.some(p => p.categoryId === g.categoryId)) cardAssign.scope = 'cat:' + g.categoryId; renderCardAssign(); };
+  $('#caaGo').textContent = targets.length ? `${cardAssign.fromProfiles ? 'Change cards on' : 'Put cards on'} ${plural(targets.length, 'profile')}` : 'Assign';
+  $('#caaGroup').onchange = e => { cardAssign.group = e.target.value; const g = cardGroupById(e.target.value); if (!cardAssign.fromProfiles && g && g.categoryId && cardAssign.scope !== 'selected' && state.profiles.some(p => p.categoryId === g.categoryId)) cardAssign.scope = 'cat:' + g.categoryId; renderCardAssign(); };
   $('#caaScope').onchange = e => { cardAssign.scope = e.target.value; renderCardAssign(); };
+  if ($('#caaMove')) $('#caaMove').onchange = e => { cardAssign.move = e.target.checked; };
   if ($('#caaAllGroup')) $('#caaAllGroup').onclick = () => { cardAssign.onlySel = false; renderCardAssign(); };
+  $('#caaPer').onchange = e => { cardAssign.per = Math.max(1, Math.round(+e.target.value || 1)); renderCardAssign(); };
   $('#caaPer').oninput = e => { cardAssign.per = Math.max(1, Math.round(+e.target.value || 1)); const c = cardsForAssign(), t = assignTargets(), nd = Math.ceil(t.length / Math.max(1, cardAssign.per)); $('#caaGo').disabled = !c.length || !t.length || c.length < nd; };
 }
 function wireCardAssign() {
   $('#caaGo').onclick = async () => {
     const cards = cardsForAssign(), targets = assignTargets(), per = Math.max(1, cardAssign.per);
     if (!cards.length || !targets.length) return;
-    if (!await ask(`Put ${cardGroupById(cardAssign.group).name} cards onto ${plural(targets.length, 'profile')}?\n\nEach profile’s current card is replaced. You can undo this.`, { ok: 'Put cards on' })) return;
-    snapshot('assign cards');
-    targets.forEach((p, i) => { const c = cards[Math.floor(i / per) % cards.length]; Object.assign(p, { cardNumber: c.number, cardExpMonth: c.month, cardExpYear: c.year, cardCvv: c.cvv, cardName: c.name || p.cardName || `${p.shipFirst} ${p.shipLast}`.trim() }); p.updatedAt = Date.now(); });
-    autoLinkAll(); save(); closeDlg('dlgCardAssign'); refresh(); toast(`Put cards on ${plural(targets.length, 'profile')}`, { undo: true });
+    const g = cardGroupById(cardAssign.group), gcat = cardAssign.move && g && g.categoryId && state.categories.find(c => c.id === g.categoryId);
+    const what = cardAssign.onlySel ? `the ${plural(cardSel.size, 'selected card')}` : `“${g.name}” cards`;
+    if (!await ask(`Put ${what} onto ${plural(targets.length, 'profile')}?\n\nEach profile’s current card is replaced${gcat ? ` and the profiles move into “${gcat.name}”` : ''}. You can undo this.`, { ok: cardAssign.fromProfiles ? 'Change cards' : 'Put cards on' })) return;
+    snapshot('change cards');
+    targets.forEach((p, i) => {
+      const c = cards[Math.floor(i / per) % cards.length];
+      Object.assign(p, { cardNumber: cardDigits(c.number), cardExpMonth: c.month, cardExpYear: c.year, cardCvv: c.cvv, cardName: c.name || `${p.shipFirst || ''} ${p.shipLast || ''}`.trim() || p.cardName });
+      if (gcat) p.categoryId = gcat.id;
+      if (c.status === 'unused') { c.status = 'active'; c.updatedAt = Date.now(); }
+      p.updatedAt = Date.now();
+    });
+    autoLinkAll(); save(); closeDlg('dlgCardAssign'); refresh();
+    toast(`${cardAssign.fromProfiles ? 'Changed cards on' : 'Put cards on'} ${plural(targets.length, 'profile')}${gcat ? ` · moved to ${gcat.name}` : ''}`, { undo: true });
   };
 }
 function openCardExport() {

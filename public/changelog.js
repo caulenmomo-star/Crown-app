@@ -1,6 +1,10 @@
 /* Kingpin - release notes. Kingpin is in prerelease, so versions stay at 0.x until it's finished. */
 'use strict';
 const CHANGELOG = [
+  { v: '0.25.1', date: '2026-12-04', title: 'Change cards on profiles', items: [
+    'Profiles → Change cards (in the selection bar, or the header for the profiles on screen): swap every selected profile’s card for cards from another card group. Number, expiry, CVV and name on card are all replaced.',
+    'It picks cards no other profile is using first, shows old → new before you confirm, can move the profiles into the card group’s matching profile group, and can be undone.',
+  ] },
   { v: '0.25.0', date: '2026-12-04', title: 'Fill-in profile forms', items: [
     'Profiles → Fill-in form: make a link for someone (Dad, a brother) to fill in their own profile on their phone. The form asks for what Banana ACO asks for: account email (and password if they want), IMAP inbox, card, shipping and billing. It checks entries as they type, like the card number, phone and ZIP.',
     'Their answers are locked on their phone so only your Kingpin can open them, and nothing is stored online. They send back the link the form gives them; tap it or paste it into Kingpin.',
