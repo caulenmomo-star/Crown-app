@@ -1,7 +1,16 @@
 /* Kingpin - core: state, encryption, storage, server API, navigation, undo, shared helpers. */
 'use strict';
-const VERSION = '0.24.4'; // prerelease: stays 0.x until Kingpin is finished (see changelog.js)
+const VERSION = '0.25.0'; // prerelease: stays 0.x until Kingpin is finished (see changelog.js)
 const $ = (s, el) => (el || document).querySelector(s);
+// A filled-in profile form coming back (crowntools…/#kpform=…): take it out of the address before navigation sees it
+let KP_FORM_REPLY = '';
+function takeFormReply() {
+  if (!/^#kpform=/.test(location.hash)) return false;
+  KP_FORM_REPLY = location.hash.slice(8);
+  try { history.replaceState(null, '', location.pathname + location.search + '#profiles'); } catch (e) { }
+  return true;
+}
+takeFormReply();
 /* ---------- look: themes (kept per device for the lock screen, and in your data so every device matches) ---------- */
 const THEMES_UI = [['crown', 'Kingpin', 'Graphite and gold'], ['daylight', 'Daylight', 'Light with indigo'], ['midnight', 'Midnight', 'Navy and emerald'], ['ember', 'Ember', 'Charcoal and red'],
   ['royal', 'Royal', 'Deep purple and violet'], ['forest', 'Forest', 'Dark green and lime'], ['mono', 'Mono', 'Black and white'], ['ocean', 'Ocean', 'Light with teal'], ['cherry', 'Cherry', 'Light with red'],
@@ -284,6 +293,9 @@ function mergeStates(base, local, remote) {
   if (out.seenIds.length > 40000) out.seenIds = out.seenIds.slice(-40000);
   const um = new Map(); for (const u of [].concat(remote.unparsed || [], local.unparsed || [])) if (!um.has(u.messageId)) um.set(u.messageId, u);
   out.unparsed = J(local.unparsed) === J(base.unparsed) ? (remote.unparsed || []) : (J(remote.unparsed) === J(base.unparsed) ? (local.unparsed || []) : [...um.values()].slice(0, 200));
+  { const pf = new Map(); [].concat(remote.profileForms || [], local.profileForms || []).forEach(f => { const o = pf.get(f.id); pf.set(f.id, o && (o.importedAt || 0) > (f.importedAt || 0) ? o : f); });
+    const gone = new Set((base.profileForms || []).map(f => f.id).filter(id => !(local.profileForms || []).some(f => f.id === id) || !(remote.profileForms || []).some(f => f.id === id)));
+    out.profileForms = [...pf.values()].filter(f => !gone.has(f.id)).sort((a, b) => b.createdAt - a.createdAt); }
   out.storeSkips = J(local.storeSkips) === J(base.storeSkips) ? (remote.storeSkips || {}) : (local.storeSkips || {});
   const lg = new Map(); for (const x of [].concat(remote.syncLog || [], local.syncLog || [])) lg.set(x.at + '|' + x.label, x);
   out.syncLog = [...lg.values()].sort((a, b) => b.at - a.at).slice(0, 60);
@@ -445,7 +457,7 @@ function applyRoute() {
   $$('#main > section.page').forEach(s => s.hidden = s.dataset.page !== route.page);
   renderNav(); renderPage(); $('#main').scrollTop = 0;
 }
-window.addEventListener('hashchange', () => { if (cryptoKey) applyRoute(); });
+window.addEventListener('hashchange', () => { if (takeFormReply()) { if (cryptoKey && typeof pfImportPending === 'function') pfImportPending(); if (cryptoKey) applyRoute(); return; } if (cryptoKey) applyRoute(); });
 function navCounts() { return { news: typeof newsUnread === 'function' ? newsUnread() : 0, profiles: state.profiles.length, orders: state.orders.length, houses: state.houses.filter(h => houseOrders(h.id).length).length, inboxes: state.imapAccounts.length, inventory: sum(state.inventory || [], i => Math.max(0, Number(i.qty) || 0)), accounts: (state.accounts || []).length, cards: (state.cards || []).length, skus: (state.skuLists || []).reduce((n, l) => n + l.items.length, 0), aco: typeof acoUnbilledCount === 'function' ? acoUnbilledCount() : 0, preorders: typeof preTodoCount === 'function' ? preTodoCount() : 0, packages: typeof pkProblemCount === 'function' ? pkProblemCount() : 0 }; }
 const navItem = (k, l, counts) => `<button class="navitem ${route.page === k ? 'active' : ''}" data-nav="${k}"><svg viewBox="0 0 24 24">${ICONS[k]}</svg>${l}${counts[k] ? `<span class="count">${counts[k]}</span>` : ''}</button>`;
 function renderNav() {

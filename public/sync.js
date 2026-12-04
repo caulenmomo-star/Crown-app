@@ -248,6 +248,7 @@ function scheduleSync() {
   syncTimer = setTimeout(() => { if (document.visibilityState === 'hidden') { scheduleSync(); return; } syncAll(false); }, m * 60000);
 }
 function onUnlocked() {
+  if (typeof pfImportPending === 'function' && KP_FORM_REPLY) setTimeout(pfImportPending, 900);
   if (typeof takeStockxPending === "function") takeStockxPending();
   if (typeof syncProfileCards === "function" && syncProfileCards()) save();
   if (typeof notifScan === "function" && (notifScan() || NF.snapChanged)) { NF.snapChanged = false; save(); } // catch up on what changed since last time

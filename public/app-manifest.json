@@ -50,8 +50,8 @@
    "size": 2160
   },
   "changelog.js": {
-   "sha256": "9744d21ec6e5e7b969208fcfbc253b7096c38d7048d977cbdc35373e01fdb35b",
-   "size": 46369
+   "sha256": "875e15076636bf7e641b3db981a625b8e32b2f5b95ab2d87402503e659335f27",
+   "size": 47121
   },
   "checkin.js": {
    "sha256": "33daf4b11b05f7e59f29f6a21a3e5fde6759fc164e6211d0655705e2cfa43e93",
@@ -62,8 +62,8 @@
    "size": 6418
   },
   "core.js": {
-   "sha256": "f125253c3ffd1828cbf1fff46f0f2f577bc46c75f404057a1c306e1c9770033b",
-   "size": 54461
+   "sha256": "3e3d81385ab2ab92f17c5199d14a57f4226026d6ee89b2b7b017c37a57c9188a",
+   "size": 55512
   },
   "ct-icon-180.png": {
    "sha256": "d58821d5e97b52c66a03893641c793df7f35e65ed7523bb63af4ffa5f4bf0186",
@@ -97,9 +97,21 @@
    "sha256": "f3090ac7a3edfcd61330c7b08c318a6fec141543a063abe95baabc905ed589d8",
    "size": 24524
   },
+  "fill.css": {
+   "sha256": "b59fb4bf7e17b91b2051dd6b02531d8a0edbf5a5064a0dc321ae05afd1b35e4c",
+   "size": 4217
+  },
+  "fill.html": {
+   "sha256": "8fdac4e566bfd1f505d58e7c20dae8bfc682e6d5769ca81ae597f56e4975043e",
+   "size": 526
+  },
+  "fill.js": {
+   "sha256": "d7f9022fbe9ca3d64c1cede5644788e4a4f4000136bb728637cb3e7cbf190802",
+   "size": 18741
+  },
   "index.html": {
-   "sha256": "2c861526a3041201887d92c6c9a02d762baf0c058030fefe3773a031efbec512",
-   "size": 33325
+   "sha256": "2900c46b6b0f6ff2867fe0c8ba7cc9641963da87ed6d30a9978e18e973e5d161",
+   "size": 33455
   },
   "install.css": {
    "sha256": "f0f1e17e621604747b95349dbdd9764ecc77e21e4d614df317c88b35e73b44ca",
@@ -181,6 +193,10 @@
    "sha256": "bb57e5b4e0c6d3cc45a5029de85efa23547aefd449a83bce7b6aafdbe7f7647a",
    "size": 68308
   },
+  "pforms.js": {
+   "sha256": "29f6239ae0677939d69d835d60a0fcdb4657581048c4a435daee0b7802162456",
+   "size": 15082
+  },
   "phonefit.js": {
    "sha256": "f960aaea892844f5336a0abfb67870e192c1fdd11d701a6c98e2466ee1acfb88",
    "size": 5365
@@ -246,8 +262,8 @@
    "size": 2500
   },
   "sync.js": {
-   "sha256": "8018c0f816172e1e5694fc8ce9211b22eb9159b5124ee73a825b9469be8aba80",
-   "size": 44234
+   "sha256": "54943cb10948f93c296bd07a17360698f2e231f3593cff79e75aef90420cd61a",
+   "size": 44330
   },
   "terms.html": {
    "sha256": "d135d9ffe5ca127d01bc854d304dd87bcc689a1e3f56bec5e15a96a4a87d1713",
@@ -345,5 +361,5 @@
   "/api/update/check",
   "/api/vault"
  ],
- "version": "0.24.4"
+ "version": "0.25.0"
 }

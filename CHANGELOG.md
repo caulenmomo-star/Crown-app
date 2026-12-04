@@ -2,6 +2,12 @@
 
 Kingpin is in prerelease, so versions stay at 0.x until it’s finished.
 
+## v0.25.0 — Fill-in profile forms (2026-12-04)
+
+- Profiles → Fill-in form: make a link for someone (Dad, a brother) to fill in their own profile on their phone. The form asks for what Banana ACO asks for: account email (and password if they want), IMAP inbox, card, shipping and billing. It checks entries as they type, like the card number, phone and ZIP.
+- Their answers are locked on their phone so only your Kingpin can open them, and nothing is stored online. They send back the link the form gives them; tap it or paste it into Kingpin.
+- Opening it makes the profile in the category you chose and the store account (linked, with the IMAP inbox). Export for Banana ACO is one tap from there.
+
 ## v0.24.4 — Mailbox grouping fixed (2026-12-03)
 
 - Fixed: 0.24.3 split Target newsletters into one row per Hide My Email alias. They’re back to a single Target · newsletters & promos row.
