@@ -39,7 +39,7 @@ from email.header import decode_header, make_header
 from email.utils import getaddresses, parsedate_to_datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "0.25.2"  # prerelease - stays 0.x until Kingpin is finished
+VERSION = "0.26.0"  # prerelease - stays 0.x until Kingpin is finished
 HOST = "127.0.0.1"
 BASE_PORT = int(os.environ.get("CROWN_PORT", "8787"))
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -453,6 +453,12 @@ def _slim_tag(m):
                 return " "
             keep.append('%s="%s"' % (name, v.replace('"', "&quot;")[:600]))
         return "<img %s>" % " ".join(keep) if keep else " "
+    if tag == "a" and not m.group(1):
+        # keep the link of buttons ("Complete purchase", "Shop now") for Raffles - as data-href, which nothing else reads
+        h = re.search(r"""\shref\s*=\s*(?:"([^"]*)"|'([^']*)')""", m.group(0), re.I)
+        v = h and (h.group(1) if h.group(1) is not None else h.group(2)) or ""
+        if v.lower().startswith("http") and len(v) <= 800:
+            return '<a data-href="%s">' % v.replace('"', "&quot;")
     return "<%s%s%s>" % (m.group(1), tag, m.group(3))
 
 
@@ -4275,7 +4281,7 @@ def admin_stats():
 BG_KEY = os.environ.get("CROWN_BG_KEY") or ""
 VAPID_KEY = os.environ.get("CROWN_VAPID_KEY") or ""     # the push signing key (base64url P-256 private number)
 TICK_SECRET = os.environ.get("CROWN_TICK_SECRET") or ""
-BG_PREFS = {"orders": True, "shipped": True, "ofd": True, "delivered": True, "problems": True, "summary": True, "summaryHour": 8}
+BG_PREFS = {"raffles": True, "orders": True, "shipped": True, "ofd": True, "delivered": True, "problems": True, "summary": True, "summaryHour": 8}
 PUSH_HOSTS = ("fcm.googleapis.com", "updates.push.services.mozilla.com", "push.services.mozilla.com", "web.push.apple.com",
               "notify.windows.com", "push.apple.com")
 
@@ -4463,9 +4469,40 @@ TRACK_RXS = [("UPS", re.compile(r"\b(1Z[0-9A-Z]{14,16})\b")),
              ("FedEx", re.compile(r"(?i)fedex[^0-9]{0,80}\b(\d{12}|\d{15})\b"))]
 
 
+BG_RAFFLE_WON = re.compile(r"you.?ve been (selected|chosen|picked)|you (were|have been) (selected|chosen|picked)|you.?re (selected|chosen|in!|invited|a winner)|selected to (purchase|buy|shop)|you(.?ve)? won\b|congrat\w*[!,.]? you|winner|(invite|invitation|access) code|your (exclusive )?invit(e|ation)\b|exclusive (purchase|access|invitation)|chance to (purchase|buy)|it.?s your turn", re.I)
+BG_RAFFLE_LOST = re.compile(r"(not|weren.?t|were not|wasn.?t) (been )?(selected|chosen|picked)|didn.?t win|not (a )?winner|better luck|unable to (select|offer) you", re.I)
+BG_RAFFLE_NOT = re.compile(r"credit (card|account)|card offer|cash ?back|apply for|bonus offer|review (your|a) (recent )?purchase|survey|sweepstakes|career|webinar|holiday shop|gift guide", re.I)
+BG_RAFFLE_WHEN = re.compile(r"(?:by|before|until|through|expires?(?: on)?|ends?(?: on)?|deadline:?|closes?(?: on)?|valid until)\s+((?:\w+day,?\s+)?(?:[A-Z][a-z]{2,8}\.? \d{1,2}(?:,? \d{4})?|\d{1,2}/\d{1,2}(?:/\d{2,4})?|\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?)(?:[^.\n]{0,30}?(?:\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?|noon|midnight)(?:\s*[A-Z]{1,2}T)?)?)|within (\d+ (?:hours?|days?))", re.I)
+
+
+def bg_raffle(subject, text):
+    """'won' when a store email says one of your accounts was picked in a drawing (Target, Pokémon Center…)."""
+    s, t = subject or "", (text or "")[:6000]
+    if BG_RAFFLE_NOT.search(s) or BG_RAFFLE_LOST.search(s + " " + t[:1500]):
+        return ""
+    # "You're in the drawing" / "Entry received" - only entered; "if you're selected…" in it isn't a win
+    if re.search(r"you.?re (in|entered) (the|this) (drawing|raffle|draw)|you.?ve entered|(entry|registration) (received|confirmed|submitted)|thanks for entering", s + " " + t[:300], re.I):
+        return ""
+    if BG_RAFFLE_WON.search(s) or (re.search(r"drawing|raffle|invit", s, re.I) and BG_RAFFLE_WON.search(t[:3000])):
+        # a promo that just says "You're invited" needs a code, a deadline or "complete your purchase" to count
+        if re.search(r"invit", s, re.I) and not BG_RAFFLE_WON.search(re.sub(r"(?i)you.?re invited", "", s)) and not re.search(r"(code|by |before |expires|deadline|complete your purchase|selected to)", t, re.I):
+            return ""
+        return "won"
+    return ""
+
+
+def bg_raffle_when(text):
+    m = BG_RAFFLE_WHEN.search(text or "")
+    if not m:
+        return ""
+    return ("by " + m.group(1).strip(" ,")) if m.group(1) else ("within " + m.group(2))
+
+
 def bg_classify(subject, text):
     s = (subject or "").lower()
     t = (text or "")[:4000].lower()
+    if re.search(r"drawing|raffle|selected|chosen|picked|invit|winner|you.?ve won|your turn|access code", s) and not re.search(r"order #|shipped|delivered", s):
+        return "raffle"
     if re.search(r"cancel", s):
         return "cancelled"
     if re.search(r"payment|card (was )?declined|update your (card|payment)|couldn.t (charge|process)", s):
@@ -4581,7 +4618,7 @@ def bg_run_user(uid, b, st, budget_end):
                         continue
                     to = _mail_to(h, str(acc.get("user") or ""))
                     text = ""
-                    if kind in ("shipped", "ofd", "order", "cancelled", "payment", "delivered"):
+                    if kind in ("shipped", "ofd", "order", "cancelled", "payment", "delivered", "raffle"):
                         typ2, r2 = M.uid("FETCH", str(uid_), "(BODY.PEEK[]<0.400000>)")
                         got = dict(parse_fetch(r2)) if typ2 == "OK" else {}
                         if got.get(str(uid_)) is not None:
@@ -4591,6 +4628,11 @@ def bg_run_user(uid, b, st, budget_end):
                             # Walmart pads emails with &nbsp; and invisible spacers - squeeze them out so "Order #…" reads
                             text = re.sub(r"[ \t\u00a0]+", " ", re.sub(r"[\u200b-\u200d\u2060\ufeff\u034f\u00ad]", "", text))
                             text = re.sub(r"\s*\n\s*", "\n", text)
+                    if kind == "raffle":
+                        if bg_raffle(subj, text) != "won":
+                            continue
+                        out.append({"store": store, "subj": subj, "kind": "raffle", "to": to, "text": text[:20000], "when": bg_raffle_when(text)})
+                        continue
                     out.append({"store": store, "subj": subj, "kind": kind, "to": to, "text": text[:20000]})
                 return out
 
@@ -4709,6 +4751,11 @@ def bg_run_user(uid, b, st, budget_end):
                 houses[e.get("house") or "No house"] = houses.get(e.get("house") or "No house", 0) + 1
             msgs.append({"title": title_many % len(es), "body": " · ".join("%s: %d" % (k, v) for k, v in sorted(houses.items(), key=lambda x: -x[1])), "tag": kind + ":" + str(time.time()), "nav": nav})
 
+    if prefs.get("raffles", True):
+        # the most important one: a drawing was won and has to be checked out before the deadline
+        for e in (by_kind.get("raffle") or [])[:5]:
+            msgs.insert(0, {"title": "🎟️ %s raffle won — check out%s" % (e.get("store") or "Raffle", (" " + e["when"]) if e.get("when") else " soon"),
+                            "body": " · ".join(x for x in [e.get("to") or "", (e.get("subj") or "")[:80]] if x), "tag": "raffle:" + str(time.time()), "nav": "raffles"})
     group("order", "%s: new order", "%d new orders", "orders", "orders")
     group("shipped", "%s: shipped", "%d orders shipped", "shipped", "packages")
     group("ofd", "Out for delivery", "%d packages out for delivery", "ofd", "packages")

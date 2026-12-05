@@ -110,6 +110,14 @@ async function syncAccount(a, totals, opts) {
   const label = a.label || a.user;
   const acc = accPayload(a);
   const process = m => {
+    let rf = null;
+    try { rf = Parser.raffleInfo(m); } catch (e) { console.error('raffle read failed', e); }
+    if (rf) {
+      if (!storeWanted(sel, rf.store) || (tracked && !trackedWanted(tracked, rf.store))) return;
+      markSeen(m.messageId);
+      if (typeof rfRecord === 'function' && rfRecord(rf, label) && rf.state === 'won') totals.raffles = (totals.raffles || 0) + 1;
+      return;
+    }
     let p = null;
     try { p = Parser.parseOrderEmail(m); } catch (e) { markSeen(m.messageId); console.error('parse failed', e); addUnparsed(m, 'reader error'); return; }
     if (p && !storeWanted(sel, p.store)) { if (!opts.internal) noteSkip(p.store, a, 'inbox', m.messageId); return; }   // another store: left unread for the sync that includes it
@@ -145,6 +153,8 @@ async function syncAccount(a, totals, opts) {
       }
       if (activeMids.has(c.mid)) return true;
       if (!opts.full && (skip.has(c.mid) || (opts.reapply && seenAll.has(c.mid)))) return false;
+      const rfMaybe = Parser.raffleSubject(c.subject) && Parser.detectStore(c.from, c.subject, '') !== 'other';
+      if (rfMaybe && !(c.from && isIgnoredSender(c.from))) return true;
       const junk = !Parser.classifyStatus(c.subject) || (c.from && isIgnoredSender(c.from)) || (c.from && !state.settings.trackUnknown && Parser.isNonStoreSender(c.from, c.subject));
       if (junk) { markSeen(c.mid); return false; }
       return true;
@@ -226,6 +236,7 @@ async function syncAll(manual, ids, opts) {
   if (typeof Alerts !== 'undefined') Alerts.run();
   setTimeout(() => refreshStaleTracking(), 1500);
   const parts = [];
+  if (totals.raffles) parts.push(`🎟️ ${plural(totals.raffles, 'raffle win')} to check out`);
   if (totals.created) parts.push(plural(totals.created, 'new order'));
   if (totals.shipped) parts.push(totals.shipped + ' shipped');
   if (totals.delivered) parts.push(totals.delivered + ' delivered');
@@ -233,7 +244,7 @@ async function syncAll(manual, ids, opts) {
   const otherUpd = totals.updated - totals.shipped - totals.delivered - totals.cancelled; if (otherUpd > 0) parts.push(plural(otherUpd, 'update'));
   if (typeof notifScan === 'function' && notifScan()) save();
   const deadNote = (totals.cancelled || totals.createdDead) && state.settings.hideDead !== false ? ' — cancelled ones are in the Cancelled tab' : '';
-  if (manual) toast(errors.length ? errors[0] : parts.length ? 'Sync done: ' + parts.join(', ') + deadNote : 'Sync done — nothing new', deadNote && !errors.length ? { ms: 8000, action: 'Show', onAction: () => { OF.status = 'cancelled'; OF.page = 0; go('orders'); if (PAGES.orders) PAGES.orders.render(); } } : undefined);
+  if (manual) toast(errors.length ? errors[0] : parts.length ? 'Sync done: ' + parts.join(', ') + deadNote : 'Sync done — nothing new', totals.raffles && !errors.length ? { ms: 9000, action: 'Show', onAction: () => { RF.tab = 'won'; go('raffles'); } } : deadNote && !errors.length ? { ms: 8000, action: 'Show', onAction: () => { OF.status = 'cancelled'; OF.page = 0; go('orders'); if (PAGES.orders) PAGES.orders.render(); } } : undefined);
 }
 async function rescan(id, days) {
   const a = state.imapAccounts.find(x => x.id === id); if (!a) return;

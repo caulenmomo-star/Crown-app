@@ -1309,3 +1309,22 @@ dialog.mbread[open]{display:flex;flex-direction:column}
 @media (max-width:760px){ .mrpicgrid{grid-template-columns:repeat(2,minmax(0,1fr))} .mrfile .sm{padding:4px 8px} .mrfile{flex-wrap:wrap} .mrfname{flex:1 1 60%} }
 .mrfbtns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 @media (max-width:760px){ .mrfile{display:grid;grid-template-columns:36px minmax(0,1fr);row-gap:6px} .mrfbtns{grid-column:1 / 3;justify-content:flex-end} }
+
+/* ---------- Raffles ---------- */
+.rflist{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.rfcard{display:flex;flex-direction:column;gap:10px;min-width:0}
+.rfcard.todo{border-color:var(--selLine)}
+.rfcard .rfhead{display:flex;gap:8px;align-items:flex-start;min-width:0}
+.rfcard .rfprod{font-size:15px;line-height:1.3;overflow-wrap:anywhere}
+.rfcard .rfmeta{display:grid;gap:3px;min-width:0}
+.rfcard .rfmeta>div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rfcard .rfdead{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:10px;background:var(--selBg)}
+.rfcard .rfdead .rfleft{font-weight:800;font-size:20px;letter-spacing:-.3px}
+.rfcard .rfdead.urgent{background:rgba(239,91,91,.14)}
+.rfcard .rfdead.urgent .rfleft,.rfcard .rfleft.urgent{color:var(--danger)}
+.rfcard .rfacts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:auto}
+.rfcard .rfacts .btn{text-decoration:none}
+.rfcard .rfacts [data-rfact="del"]{margin-left:auto}
+.rfcard.missed,.rfcard.lost,.rfcard.skipped{opacity:.75}
+.rfbanner{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:14px;border-color:var(--selLine);background:var(--selBg)}
+@media (max-width:640px){.rflist{grid-template-columns:1fr}}

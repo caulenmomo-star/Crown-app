@@ -39,7 +39,7 @@ from email.header import decode_header, make_header
 from email.utils import getaddresses, parsedate_to_datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "0.25.2"  # prerelease - stays 0.x until Kingpin is finished
+VERSION = "0.26.0"  # prerelease - stays 0.x until Kingpin is finished
 HOST = "127.0.0.1"
 BASE_PORT = int(os.environ.get("CROWN_PORT", "8787"))
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -453,6 +453,12 @@ def _slim_tag(m):
                 return " "
             keep.append('%s="%s"' % (name, v.replace('"', "&quot;")[:600]))
         return "<img %s>" % " ".join(keep) if keep else " "
+    if tag == "a" and not m.group(1):
+        # keep the link of buttons ("Complete purchase", "Shop now") for Raffles - as data-href, which nothing else reads
+        h = re.search(r"""\shref\s*=\s*(?:"([^"]*)"|'([^']*)')""", m.group(0), re.I)
+        v = h and (h.group(1) if h.group(1) is not None else h.group(2)) or ""
+        if v.lower().startswith("http") and len(v) <= 800:
+            return '<a data-href="%s">' % v.replace('"', "&quot;")
     return "<%s%s%s>" % (m.group(1), tag, m.group(3))
 
 

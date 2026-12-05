@@ -4,7 +4,7 @@
    phone while Kingpin is open or installed. Kept inside your encrypted data so every device shows the same list. */
 'use strict';
 const NOTIF_KINDS = [
-  ['order', 'New orders', '🛒'], ['shipped', 'Shipped', '🚚'], ['out', 'Out for delivery', '📦'], ['delivered', 'Delivered', '✅'],
+  ['raffle', 'Raffle wins', '🎟️'], ['order', 'New orders', '🛒'], ['shipped', 'Shipped', '🚚'], ['out', 'Out for delivery', '📦'], ['delivered', 'Delivered', '✅'],
   ['late', 'Running late', '⏰'], ['problem', 'Delivery problems', '⚠️'], ['cancelled', 'Cancelled', '✕'], ['preorder', 'Pre-order payment', '💳'], ['checkout', 'Bot checkouts', '🤖'],
   ['aco', 'ACO client checkouts', '👥'], ['invoice', 'Invoices', '🧾'], ['news', 'News reminders', '⏰'],
 ];

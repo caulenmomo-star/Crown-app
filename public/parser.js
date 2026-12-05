@@ -154,7 +154,9 @@
   }
   const SUBJECT_KEYWORDS = Array.from(new Set([].concat(CANCELLED, REFUNDED, DELIVERED, READY, OUT, SHIPPED, CONFIRMED, PAY_KEYWORDS)));
   // Python-compatible regexes (the helper filters subjects with these too).
+  const RAFFLE_PATTERNS = ["you['’]?(?:ve| have)? been (?:selected|chosen|picked)", "you['’]?re (?:selected|chosen|invited|in the drawing|a winner)", 'selected to (?:purchase|buy|shop)', '\\b(?:drawing|raffle)\\b', '\\b(?:invite|invitation|access) code\\b', '\\bnot (?:been )?selected\\b', '\\bwinner\\b', "\\byou(?:['’]?ve)? won\\b"];
   const SUBJECT_PATTERNS = ['\\border has an update\\b', 'thanks for your [a-z ]{0,20}order', '\\border (?:was |has been |is )?(?:received|placed|confirmed)\\b', '^\\s*(order\\s+)?cancel(l)?ed\\s*:', 'order\\s*(?:number|no\\.?)?\\s*#?\\s*:?\\s*\\d{6,}', '#\\s*:?\\s*\\d{9,}', '\\barriv(?:e|es|ed|ing)\\b', '\\border\\s*#\\s*:?\\s*[a-z]{0,4}-?\\d{4,}', '^\\s*(?:delayed|running late)\\s*:'];
+  SUBJECT_PATTERNS.push(...RAFFLE_PATTERNS);   // raffle / drawing emails get downloaded too
   const SUBJECT_RES = SUBJECT_PATTERNS.map(p => new RegExp(p, 'i'));
   const has = (s, list) => list.some(k => s.includes(k));
 
@@ -786,7 +788,96 @@
   function looksLikeOrderMail(subject, store) {
     return store !== 'other' && /\b(order|purchase|shipment|package|pickup|delivery)\b/i.test(String(subject || '')) && !!classifyStatus(subject);
   }
-  const API = { extractPayDeadline, paymentEvent, extractReleaseDate, isPreorderMail, cancelReason, detectStoreFull, isShopifySubject, shopName, extractEtaEnd, houseSig, sameHouse, cleanStreet, dl, extractPayment, extractDeliveredOn, extractShortRecipient, cleanPlain, settlePrices, extractSubtotal, productImage, STORES, storeInfo, SUBJECT_KEYWORDS, SUBJECT_PATTERNS, classifyStatus, htmlToText, decodeEntities, detectStore, extractOrderNumber, normOrderNo, extractTotal, extractItems, extractAddress, parseAddress, extractName, extractEta, detectCarrier, trackingUrl, extractTracking, extractLast4, normStreet, normUnit, splitUnit, senderKey, isNonStoreSender, looksLikeOrderMail, zip5, houseKey, unitKey, parseOrderEmail, isoFrom };
+
+  /* ---------- raffles / drawings (Target “selected to purchase”, Pokémon Center invites…) ---------- */
+  const RAFFLE_WON = /you['’]?ve been (?:selected|chosen|picked)|you (?:were|have been) (?:selected|chosen|picked)|you['’]?re (?:selected|chosen|in!|invited|a winner)|selected to (?:purchase|buy|shop)|you(?:['’]?ve)? won\b|congrat(?:ulation)?s?[!,.]? you['’]?(?:re|ve)|winner|(?:invite|invitation|access) code|your (?:exclusive )?invit(?:e|ation)\b|exclusive (?:purchase|access|invitation)|chance to (?:purchase|buy)|it['’]?s your turn/i;
+  const RAFFLE_ENTERED = /you['’]?re (?:in|entered) (?:the|this) (?:drawing|raffle|draw)|you['’]?ve entered|(?:entry|registration) (?:received|confirmed|submitted)|thanks for entering|you['’]?re (?:registered|signed up) for (?:the|this) (?:drawing|raffle|draw)/i;
+  const RAFFLE_LOST = /(?:not|weren['’]?t|were not|wasn['’]?t) (?:been )?(?:selected|chosen|picked)|didn['’]?t win|not (?:a )?winner|better luck|unable to (?:select|offer) you|all (?:units|invitations) (?:have been|were) (?:claimed|allocated)|sold out before/i;
+  const RAFFLE_WORDS = /\b(?:drawing|raffle|draw|lottery|selected|chosen|invit(?:e|ed|ation)|winner|won|entry|entered)\b/i;
+  // emails that look like a raffle but aren't: credit offers, surveys, sweepstakes for reviews…
+  const RAFFLE_NOT = /credit (?:card|account)|card offer|cash ?back|apply for|bonus offer|review (?:your|a) (?:recent )?purchase|survey|gift card(?! purchase)|points inside|sweepstakes|career|webinar|event(?:s)? (?:near|this)/i;
+  const TZ = { pt: -8, pst: -8, pdt: -7, pacific: -8, mt: -7, mst: -7, mdt: -6, mountain: -7, ct: -6, cst: -6, cdt: -5, central: -6, et: -5, est: -5, edt: -4, eastern: -5, utc: 0, gmt: 0 };
+  // US daylight saving: 2nd Sunday of March to 1st Sunday of November
+  function usDst(y, mo, d) {
+    const nth = (m, n) => { const f = new Date(Date.UTC(y, m, 1)).getUTCDay(); return 1 + ((7 - f) % 7) + 7 * (n - 1); };
+    const t = Date.UTC(y, mo, d), a = Date.UTC(y, 2, nth(2, 2)), b = Date.UTC(y, 10, nth(10, 1));
+    return t >= a && t < b;
+  }
+  // "by Nov 4 at 10am CT", "until 11:59 PM PT on December 6", "expires 12/06 at 9:00 AM", "within 24 hours" → ms (or 0)
+  function raffleDeadline(text, sent) {
+    const t = String(text || '').replace(/\s+/g, ' ');
+    const base = sent ? new Date(sent) : new Date(); const b = isNaN(base) ? new Date() : base;
+    const rel = t.match(/(?:within|in the next|you have|next)\s+(\d{1,3})\s*(hours?|hrs?|days?|minutes?|mins?)\b/i) || t.match(/\b(\d{1,3})[- ](hour|day)s? (?:window|to (?:complete|purchase|buy|check ?out|claim))/i);
+    const trig = /(?:by|before|until|through|thru|no later than|expires?(?: on| at)?|expiring|ends?(?: on| at)?|deadline(?: is)?|valid (?:until|through|for)|purchase window (?:closes|ends)(?: on| at)?|closes?(?: on| at)?|available until)\s*:?\s*/ig;
+    let m, best = 0;
+    while ((m = trig.exec(t))) {
+      const seg = t.slice(m.index + m[0].length, m.index + m[0].length + 70);
+      const v = deadlineSeg(seg, b); if (v && (!best || v < best) && v > b.getTime() - 864e5) best = v;
+    }
+    if (!best && rel) { const n = +rel[1], u = rel[2].toLowerCase(); best = b.getTime() + n * (u[0] === 'd' ? 864e5 : u[0] === 'm' ? 6e4 : 36e5); }
+    return best;
+  }
+  function deadlineSeg(seg, b) {
+    let y = null, mo = null, d = null, h = 23, mi = 59, hasTime = false;
+    const md = seg.match(/^(?:[a-z]+day,?\s+)?([a-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s*(\d{4}))?/i) || seg.match(/(?:^|\s|on\s+)(?:[a-z]+day,?\s+)?([a-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s*(\d{4}))?/i);
+    if (md && MON[md[1].toLowerCase().slice(0, 3)] != null && +md[2] >= 1 && +md[2] <= 31) { mo = MON[md[1].toLowerCase().slice(0, 3)]; d = +md[2]; if (md[3]) y = +md[3]; }
+    else { const nd = seg.match(/(?:^|\s|on\s+)(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/); if (nd && +nd[1] <= 12 && +nd[2] <= 31) { mo = +nd[1] - 1; d = +nd[2]; if (nd[3]) y = +nd[3] < 100 ? 2000 + +nd[3] : +nd[3]; } }
+    const tm = seg.match(/(\d{1,2})(?::(\d{2}))?\s*([ap])\.?\s?m\.?/i) || seg.match(/\b(noon|midnight)\b/i);
+    if (tm) { hasTime = true; if (/noon/i.test(tm[0])) { h = 12; mi = 0; } else if (/midnight/i.test(tm[0])) { h = 23; mi = 59; } else { h = +tm[1] % 12 + (/p/i.test(tm[3]) ? 12 : 0); mi = tm[2] ? +tm[2] : 0; } }
+    if (mo == null && !hasTime) return 0;
+    const tzm = seg.match(/\b(p|m|c|e)(s|d)?t\b|\b(pacific|mountain|central|eastern|utc|gmt)\b/i);
+    const timeOnly = mo == null;
+    if (mo == null) { mo = b.getMonth(); d = b.getDate(); }
+    if (y == null) y = b.getFullYear();
+    let ms;
+    if (tzm) {
+      const k = (tzm[3] || (tzm[1] + (tzm[2] || '') + 't')).toLowerCase();
+      let off = TZ[k]; if (off == null) off = TZ[k.replace(/[sd]t$/, 't')];
+      if (!tzm[2] && !/utc|gmt/.test(k) && usDst(y, mo, d)) off += 1;   // "PT"/"Central" follows daylight saving
+      ms = Date.UTC(y, mo, d, h, mi) - off * 36e5;
+    } else ms = new Date(y, mo, d, h, mi).getTime();
+    if (!/\d{4}/.test(seg) && ms < b.getTime() - 2 * 864e5) ms = tzm ? ms + 365 * 864e5 : new Date(y + 1, mo, d, h, mi).getTime();   // Jan deadline in a Dec email
+    if (timeOnly && ms < b.getTime()) ms += 864e5;   // “by 10am CT” after 10am → tomorrow
+    if (!hasTime && ms < b.getTime()) return 0;
+    return ms;
+  }
+  // a raffle / drawing email from a store: { state: 'won' | 'entered' | 'lost', store, product, deadline, link, code }
+  function raffleInfo(m) {
+    const subject = String(m.subject || ''), from = String(m.from || '');
+    const html = String(m.html || ''), text = String(m.text || '') || htmlToText(html, []);
+    const store = detectStore(from, subject, text.slice(0, 3000));
+    if (store === 'other') return null;
+    const head = (subject + ' \n ' + text.slice(0, 1500)).replace(/\s+/g, ' ');
+    if (RAFFLE_NOT.test(subject)) return null;
+    let state = '';
+    if (RAFFLE_LOST.test(head)) state = 'lost';
+    else if (RAFFLE_ENTERED.test(subject) || (RAFFLE_ENTERED.test(head) && !RAFFLE_WON.test(subject))) state = 'entered';
+    else if (RAFFLE_WON.test(subject) || (RAFFLE_WORDS.test(subject) && RAFFLE_WON.test(head))) state = 'won';
+    if (!state) return null;
+    const sent = m.date || '';
+    const all = (subject + ' \n ' + text).replace(/\s+/g, ' ');
+    // a newsletter that merely says "you're invited" isn't a win: it needs a way to buy with a limit (a code, a deadline, "selected to purchase")
+    const deadline = state === 'won' ? raffleDeadline(all, sent) : 0;
+    const code = (all.match(/(?:invite|invitation|access|purchase|promo|unique)\s+code\s*(?:is)?\s*[:\-–]?\s*([A-Z0-9][A-Z0-9-]{4,24})\b/i) || [])[1] || '';
+    if (state === 'won' && !/selected|chosen|picked|winner|won\b|your turn/i.test(subject) && !deadline && !code && !/selected to purchase|complete your purchase|purchase window|limited time to (?:purchase|buy)/i.test(all)) return null;
+    // product: from the subject (“You’re Invited: An Ultra-Premium Pokémon TCG Bundle”), else the first item-looking line
+    let product = subject.replace(/^\s*(?:re|fwd?):\s*/i, '').replace(/^[^:]*(?:invited|selected|chosen|congrat\w*|drawing|winner|won|entered|entry)[^:]*[:\-–]\s*/i, '').replace(/^(?:an?|the)\s+/i, '').trim();
+    if (product === subject.trim() || product.length < 6 || RAFFLE_WORDS.test(product) && product.split(' ').length < 4) {
+      const line = text.split(/\n+/).map(x => x.trim()).find(x => x.length > 8 && x.length < 120 && /pok[eé]mon|trading card|collection|elite trainer|booster|bundle|box|\betb\b|figure|plush|console|edition/i.test(x) && !/https?:/.test(x));
+      product = line || '';
+    }
+    product = product.replace(/\s+/g, ' ').replace(/[\s.…]+$/, '').slice(0, 120);
+    // the button to buy: link text like "Complete purchase", "Shop now", "Redeem", "View item"
+    let link = '';
+    for (const a of html.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]{0,400}?)<\/a>/gi)) {
+      const label = a[2].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+      if (/^https?:/i.test(a[1]) && /complete|purchase|buy|check ?out|shop now|claim|redeem|view item|add to cart|get (?:it|yours)|accept|start shopping|go to cart|reserve/i.test(label)) { link = a[1].replace(/&amp;/g, '&'); break; }
+    }
+    if (!link) { const u = (text.match(/https?:\/\/[^\s)<>"']+/g) || []).find(x => /target\.com|pokemoncenter\.com|walmart\.com|bestbuy\.com|click\./i.test(x)); if (u) link = u; }
+    return { state, store, product, deadline, link, code, sentAt: sent, subject: subject.slice(0, 200), to: (m.to || [])[0] || '', messageId: m.messageId || '' };
+  }
+  const raffleSubject = s => RAFFLE_WON.test(String(s || '')) || RAFFLE_ENTERED.test(String(s || '')) || RAFFLE_LOST.test(String(s || '')) || RAFFLE_WORDS.test(String(s || ''));
+  const API = { raffleInfo, raffleDeadline, raffleSubject, extractPayDeadline, paymentEvent, extractReleaseDate, isPreorderMail, cancelReason, detectStoreFull, isShopifySubject, shopName, extractEtaEnd, houseSig, sameHouse, cleanStreet, dl, extractPayment, extractDeliveredOn, extractShortRecipient, cleanPlain, settlePrices, extractSubtotal, productImage, STORES, storeInfo, SUBJECT_KEYWORDS, SUBJECT_PATTERNS, classifyStatus, htmlToText, decodeEntities, detectStore, extractOrderNumber, normOrderNo, extractTotal, extractItems, extractAddress, parseAddress, extractName, extractEta, detectCarrier, trackingUrl, extractTracking, extractLast4, normStreet, normUnit, splitUnit, senderKey, isNonStoreSender, looksLikeOrderMail, zip5, houseKey, unitKey, parseOrderEmail, isoFrom };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   root.Parser = API;
 })(typeof window !== 'undefined' ? window : globalThis);

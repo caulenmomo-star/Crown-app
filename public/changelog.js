@@ -1,6 +1,12 @@
 /* Kingpin - release notes. Kingpin is in prerelease, so versions stay at 0.x until it's finished. */
 'use strict';
 const CHANGELOG = [
+  { v: '0.26.0', date: '2026-12-05', title: 'Raffles', items: [
+    'New Raffles tab (under Orders): when Target, Pokémon Center or another store emails one of your accounts that it was picked (“You’ve been selected”, an invite code), it lands here with the account, the profile, a countdown to the checkout deadline, the Check out button from the email and the code to copy.',
+    'You get an alert when a win comes in and again 2 hours and 30 minutes before the deadline — on your phone too, with phone notifications on. Home shows a banner while wins are waiting.',
+    'Entries (“You’re in the drawing”) and “not selected” emails are kept in their own tabs, and an entry turns into a win when the result comes. When the order from that account arrives, the win is ticked off by itself.',
+    'Promos and other “You’ve been selected” emails (card offers, surveys, sweepstakes) are ignored. If a win email has no deadline, set one on the card; wins you hear about elsewhere can be added by hand.',
+  ] },
   { v: '0.25.2', date: '2026-12-05', title: 'Outlook email:password:recovery lines', items: [
     'Pasting email:password:recovery lines (Outlook / Hotmail lists) into Accounts → Email list: only the account’s own address is added, and the password and recovery email are saved with it (shown on the row, with “copy login”). Recovery addresses are no longer added as emails of their own.',
     'Accounts → Import reads them too: the recovery email is split off the password (passwords with a colon in them stay whole), saved on the account, and editable in the account window.',

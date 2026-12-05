@@ -6,7 +6,7 @@
    Each phone/computer turns notifications on for itself (iPhone: from the home-screen app). */
 'use strict';
 const BG = { info: null, busy: false, sent: '', timer: 0 };
-const bgPrefs = () => Object.assign({ orders: true, shipped: true, ofd: true, delivered: true, problems: true, summary: true, summaryHour: 8 }, state.settings.bgPrefs || {});
+const bgPrefs = () => Object.assign({ raffles: true, orders: true, shipped: true, ofd: true, delivered: true, problems: true, summary: true, summaryHour: 8 }, state.settings.bgPrefs || {});
 const bgPushOk = () => typeof window !== 'undefined' && !window.kingpinDesktop && 'serviceWorker' in navigator && 'PushManager' in window && typeof Notification !== 'undefined';
 const bgIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const bgStandalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
@@ -96,14 +96,14 @@ function bgCardHtml() {
   if (!CLOUD) return '';
   const on = !!state.settings.bgOn, P = bgPrefs(), i = BG.info || {};
   const head = `<div class="card" id="bgCard"><h3>Phone notifications</h3>`;
-  if (!on) return head + `<div class="small muted">Get notified even when Kingpin is closed everywhere: new orders, shipped, out for delivery, delivered, problems, and every morning which house has deliveries today.</div>
+  if (!on) return head + `<div class="small muted">Get notified even when Kingpin is closed everywhere: raffle wins, new orders, shipped, out for delivery, delivered, problems, and every morning which house has deliveries today.</div>
     <div class="note small" style="margin-top:10px">To do this, Kingpin Online keeps a small watch list for your account — your inbox app passwords, tracking numbers, house names and order details — encrypted with a server key instead of your password. It only reads mail, never sends or deletes. Turning it off erases the list. You can also cancel the inbox app password anytime at appleid.apple.com.</div>
     <button class="primary" id="bgOn" style="margin-top:10px">Turn on phone notifications</button></div>`;
   const devs = i.devices || [];
   return head + `<div class="small muted">On — Kingpin Online checks your inboxes and ${i.watching != null ? plural(i.watching, 'package') : 'packages'} every few minutes${i.ran ? `, last ${fmtDT(i.ran * 1000)}` : ''}.${i.err ? ` <span style="color:var(--warn)">Last problem: ${esc(i.err)}</span>` : ''}</div>
     <div style="margin-top:10px"><b class="small">${bgDeviceName() === 'This device' ? 'This device' : 'This ' + esc(bgDeviceName().toLowerCase())}</b>: ${BG.mine ? '<span class="small" style="color:var(--ok)">getting notifications</span> <button class="ghost sm" id="bgHereOff">Stop on this device</button>' : bgPushOk() ? '<button class="sm primary" id="bgHere">Get notifications here</button>' : `<span class="small muted">${window.kingpinDesktop ? 'The computer app can’t get push notifications — turn them on from your phone.' : bgIOS() && !bgStandalone() ? 'Open Kingpin from its home-screen icon (Share → Add to Home Screen) to get notifications on this iPhone.' : 'This browser can’t get push notifications.'}</span>`}</div>
     ${devs.length ? `<div class="small muted" style="margin-top:6px">Getting them: ${devs.map(d => esc(d.name || 'device') + (d.me ? ' (this one)' : '')).join(', ')}</div>` : `<div class="small" style="margin-top:6px;color:var(--warn)">No device is getting notifications yet.</div>`}
-    <div class="bgprefs" style="margin-top:12px">${[['orders', 'New orders'], ['shipped', 'Shipped'], ['ofd', 'Out for delivery'], ['delivered', 'Delivered'], ['problems', 'Cancelled, payment & delivery problems'], ['summary', 'Morning summary']].map(([k, l]) => `<label class="check"><input type="checkbox" data-bgp="${k}" ${P[k] ? 'checked' : ''}> ${l}</label>`).join('')}
+    <div class="bgprefs" style="margin-top:12px">${[['raffles', 'Raffle wins'], ['orders', 'New orders'], ['shipped', 'Shipped'], ['ofd', 'Out for delivery'], ['delivered', 'Delivered'], ['problems', 'Cancelled, payment & delivery problems'], ['summary', 'Morning summary']].map(([k, l]) => `<label class="check"><input type="checkbox" data-bgp="${k}" ${P[k] ? 'checked' : ''}> ${l}</label>`).join('')}
       <label class="small muted" style="display:flex;align-items:center;gap:6px">Summary at <select id="bgHour" style="width:auto">${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${+P.summaryHour === h ? 'selected' : ''}>${h === 0 ? '12 AM' : h < 12 ? h + ' AM' : h === 12 ? '12 PM' : (h - 12) + ' PM'}</option>`).join('')}</select></label></div>
     ${bgDiagHtml(i)}
     ${(i.log || []).length ? `<details style="margin-top:10px"><summary class="small">Recent notifications</summary><div class="list" style="margin-top:6px">${i.log.map(l => `<div class="li"><div style="flex:1;min-width:0"><div class="small"><b>${esc(l.title)}</b></div><div class="small muted ellipsis">${esc(l.body)}</div></div><span class="small faint">${fmtDT(l.t * 1000)}</span></div>`).join('')}</div></details>` : ''}
