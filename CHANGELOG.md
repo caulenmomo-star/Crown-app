@@ -2,6 +2,11 @@
 
 Kingpin is in prerelease, so versions stay at 0.x until it’s finished.
 
+## v0.25.2 — Outlook email:password:recovery lines (2026-12-05)
+
+- Pasting email:password:recovery lines (Outlook / Hotmail lists) into Accounts → Email list: only the account’s own address is added, and the password and recovery email are saved with it (shown on the row, with “copy login”). Recovery addresses are no longer added as emails of their own.
+- Accounts → Import reads them too: the recovery email is split off the password (passwords with a colon in them stay whole), saved on the account, and editable in the account window.
+
 ## v0.25.1 — Change cards on profiles (2026-12-04)
 
 - Profiles → Change cards (in the selection bar, or the header for the profiles on screen): swap every selected profile’s card for cards from another card group. Number, expiry, CVV and name on card are all replaced.

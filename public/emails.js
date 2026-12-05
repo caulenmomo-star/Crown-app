@@ -23,12 +23,30 @@ function emlProvider(e) {
   if (/^(aol|aim)\.com$/i.test(d)) return 'AOL';
   return d.toLowerCase();
 }
+// A login line: email:password, or email:password:recovery (Outlook / Hotmail lists add the recovery address on the end).
+// Returns { email, password, recovery } — or null when the line doesn't start with an address followed by more.
+const EML_RX = /^[a-z0-9][a-z0-9._%+'-]*@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}$/i;
+function emlCredLine(line) {
+  const m = String(line || '').trim().match(/^([a-z0-9][a-z0-9._%+'-]*@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})\s*[:|;\t]\s*(.+)$/i);
+  if (!m) return null;
+  let rest = m[2].trim(), recovery = '';
+  const r = rest.match(/^(.*?)\s*[:|;\t]\s*([a-z0-9][a-z0-9._%+'-]*@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})\s*$/i);   // …:recovery@x.com on the end
+  if (r && r[1]) { rest = r[1]; recovery = r[2].toLowerCase(); }
+  if (EML_RX.test(rest)) return { email: m[1].toLowerCase(), password: '', recovery: rest.toLowerCase() };   // email:recovery with no password
+  return { email: m[1].toLowerCase(), password: rest, recovery };
+}
 // every address in any pasted text: lists, "email:password" lines, spreadsheets, a copied web page
 function emlExtract(text) {
   const out = [], seen = new Set();
-  for (const m of String(text || '').matchAll(/[a-z0-9][a-z0-9._%+'-]*@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}/gi)) { const e = m[0].toLowerCase().replace(/\.+$/, ''); if (!seen.has(e)) { seen.add(e); out.push(e); } }
+  for (const line of String(text || '').split(/\r?\n/)) {
+    const c = emlCredLine(line);
+    if (c) { if (!seen.has(c.email)) { seen.add(c.email); out.push(c.email); } continue; }   // a login line: only its own address, not the recovery one
+    for (const m of line.matchAll(/[a-z0-9][a-z0-9._%+'-]*@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}/gi)) { const e = m[0].toLowerCase().replace(/\.+$/, ''); if (!seen.has(e)) { seen.add(e); out.push(e); } }
+  }
   return out;
 }
+// the password / recovery email that came with each address in a paste
+function emlCreds(text) { const m = new Map(); for (const line of String(text || '').split(/\r?\n/)) { const c = emlCredLine(line); if (c && !m.has(c.email)) m.set(c.email, c); } return m; }
 // where each address is already used: on which profiles, and which stores have a login saved with it
 const emlAccKey = a => a.store === 'custom' ? 'c:' + norm(a.storeName) : a.store;
 // the same address however it was typed or pasted (capitals, spaces, invisible characters, "mailto:")
@@ -114,7 +132,7 @@ function emlRender(pg) {
       ${emlSel.size ? `<div class="selbar"><strong>${emlSel.size} selected</strong><button class="sm primary" id="emEditSel">Edit selected</button><select id="emMove" style="width:auto"><option value="">Move to group…</option><option value="-">No group</option>${state.emailGroups.map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join('')}<option value="__new">+ New group…</option></select><button class="sm" id="emCopySel">Copy</button><button class="sm danger" id="emDelSel">Delete</button><div class="spacer"></div><button class="sm ghost" id="emClrSel">Clear</button></div>` : ''}
       ${list.length ? `<div class="tablewrap"><table class="atable etable"><thead><tr><th class="cb"><input type="checkbox" id="emAll" title="Select all (⌘A / Ctrl+A) · Shift-click to select a range" ${list.every(e => emlSel.has(e.id)) ? 'checked' : ''} aria-label="Select all"></th><th>Email</th><th>Kind</th><th>Group</th><th>Store accounts</th><th>Profile</th><th>Notes</th></tr></thead><tbody>
         ${list.slice(0, 1500).map(e => `<tr data-eml="${e.id}" class="${emlSel.has(e.id) ? 'sel' : ''}"><td class="cb"><input type="checkbox" data-ecb="${e.id}" ${emlSel.has(e.id) ? 'checked' : ''} aria-label="Select"></td>
-          <td class="a-email"><div class="cellflex"><span class="ellipsis">${esc(e.email)}</span><button class="ghost sm icopy" data-ecopy="${e.id}" title="Copy email" aria-label="Copy email">⧉</button></div></td>
+          <td class="a-email"><div class="cellflex"><span class="ellipsis">${esc(e.email)}</span><button class="ghost sm icopy" data-ecopy="${e.id}" title="Copy email" aria-label="Copy email">⧉</button></div>${e.password || e.recovery ? `<div class="small faint ellipsis">${e.password ? `password saved <button class="linkbtn small" data-ecopyline="${e.id}" title="Copy as email:password${e.recovery ? ':recovery' : ''}">copy login</button>` : ''}${e.password && e.recovery ? ' · ' : ''}${e.recovery ? 'recovery ' + esc(e.recovery) : ''}</div>` : ''}</td>
           <td class="a-store"><span class="tag">${esc(emlProvider(e.email))}</span></td>
           <td class="a-grp">${emlGroupById(e.groupId) ? `<span class="tag">${esc(emlGroupById(e.groupId).name)}</span>` : '<span class="faint">—</span>'}</td>
           <td class="e-stores">${emlStoresHtml(ix.get(e.email))}</td>
@@ -124,7 +142,7 @@ function emlRender(pg) {
     </div></div>`;
   wireAccTabs();
   $('#emAdd').onclick = () => openEmlAdd();
-  $('#emExp').onclick = () => { const rows = emlFiltered(ix).map(e => ({ email: e.email, kind: emlProvider(e.email), group: (emlGroupById(e.groupId) || {}).name || '', store_accounts: (u => u ? [...u.stores.values()].sort().join('; ') : '')(ix.get(e.email)), profile: (u => u ? u.profiles.join('; ') : '')(ix.get(e.email)), notes: e.notes || '' })); download(`kingpin-emails-${stamp()}.csv`, toCSV(['email', 'kind', 'group', 'store_accounts', 'profile', 'notes'], rows), 'text/csv'); toast(`Exported ${plural(rows.length, 'email')}`); };
+  $('#emExp').onclick = () => { const rows = emlFiltered(ix).map(e => ({ email: e.email, password: e.password || '', recovery: e.recovery || '', kind: emlProvider(e.email), group: (emlGroupById(e.groupId) || {}).name || '', store_accounts: (u => u ? [...u.stores.values()].sort().join('; ') : '')(ix.get(e.email)), profile: (u => u ? u.profiles.join('; ') : '')(ix.get(e.email)), notes: e.notes || '' })); download(`kingpin-emails-${stamp()}.csv`, toCSV(['email', 'kind', 'group', 'store_accounts', 'profile', 'notes'], rows), 'text/csv'); toast(`Exported ${plural(rows.length, 'email')}`); };
   $('#egAdd').onclick = async () => { const nm = await askText('New email group', '', { placeholder: 'iCloud HME main, Outlook batch 2…', ok: 'Add group' }); if (nm && nm.trim()) { snapshot('add email group'); EF.group = ensureEmlGroup(nm); save(); PAGES.accounts.render(); } };
   $('#egList').onclick = async e => {
     const ren = e.target.dataset.egren, del = e.target.dataset.egdel;
@@ -147,6 +165,7 @@ function emlRender(pg) {
   if ($('#emDelSel')) $('#emDelSel').onclick = async () => { const k = emlSel.size; if (!await ask(`Delete ${plural(k, 'email')} from the list?\n\nProfiles and store logins using them aren’t changed.`)) return; snapshot('delete emails'); state.emails = state.emails.filter(x => !emlSel.has(x.id)); emlSel.clear(); save(); PAGES.accounts.render(); toast(`Deleted ${plural(k, 'email')}`, { undo: true }); };
   pg.querySelector('tbody') && pg.querySelector('tbody').addEventListener('click', e => {
     const cb = e.target.dataset.ecb; if (cb) { e.target.checked ? emlSel.add(cb) : emlSel.delete(cb); PAGES.accounts.render(); return; }
+    const cl = e.target.closest('[data-ecopyline]'); if (cl) { const x = state.emails.find(y => y.id === cl.dataset.ecopyline); if (x) copyText([x.email, x.password, x.recovery].filter(s => s !== undefined && s !== '').join(':'), 'Login'); return; }
     const cp = e.target.closest('[data-ecopy]'); if (cp) { const x = state.emails.find(y => y.id === cp.dataset.ecopy); if (x) copyText(x.email, 'Email'); return; }
     const tr = e.target.closest('tr[data-eml]'); if (!tr) return;
     if (emlSel.size && isCompact()) { const id = tr.dataset.eml; emlSel.has(id) ? emlSel.delete(id) : emlSel.add(id); PAGES.accounts.render(); return; }
@@ -163,24 +182,28 @@ function wireAccTabs() { const t = $('#accTabs'); if (t) t.onclick = e => { cons
 function openEmlAdd() {
   if (!document.getElementById('dlgEmlAdd')) {
     document.body.insertAdjacentHTML('beforeend', `<dialog id="dlgEmlAdd"><div class="dhead">Add emails<button class="ghost sm x" data-close>✕</button></div>
-      <div class="dbody"><div class="small muted" style="margin-bottom:8px">Paste any amount — one per line, email:password lines, a spreadsheet column, or a copy of the iCloud Hide My Email page. Every address in it is picked out.</div>
-        <textarea id="eaText" rows="8" spellcheck="false" placeholder="abc.def_12@icloud.com&#10;xyz123@outlook.com&#10;…"></textarea>
+      <div class="dbody"><div class="small muted" style="margin-bottom:8px">Paste any amount — one per line, email:password or email:password:recovery lines, a spreadsheet column, or a copy of the iCloud Hide My Email page. Every address in it is picked out.</div>
+        <textarea id="eaText" rows="8" spellcheck="false" placeholder="abc.def_12@icloud.com&#10;xyz123@outlook.com:Password1:recovery@gmail.com&#10;…"></textarea>
         <div class="fgrid" style="margin-top:10px"><div class="s2"><label>Group</label><select id="eaGroup"></select></div><div class="s2"><label>Notes for these (optional)</label><input id="eaNotes" placeholder="e.g. made Nov 2026"></div></div>
         <div class="small" id="eaSum" style="margin-top:8px"></div></div>
       <div class="dfoot"><button data-close>Cancel</button><button class="primary" id="eaGo" disabled>Add</button></div></dialog>`);
     const upd = () => {
-      const found = emlExtract($('#eaText').value), have = new Set((state.emails || []).map(e => e.email)), fresh = found.filter(e => !have.has(e));
-      $('#eaSum').innerHTML = found.length ? `<b>${plural(fresh.length, 'new email')}</b>${found.length - fresh.length ? ` · <span class="muted">${found.length - fresh.length} already in your list (skipped)</span>` : ''}${fresh.length ? ` · ${esc([...new Set(fresh.map(emlProvider))].slice(0, 4).join(', '))}` : ''}` : $('#eaText').value.trim() ? '<span style="color:var(--danger)">No email addresses found</span>' : '';
-      $('#eaGo').disabled = !fresh.length; $('#eaGo').textContent = fresh.length ? `Add ${plural(fresh.length, 'email')}` : 'Add';
+      const found = emlExtract($('#eaText').value), creds = emlCreds($('#eaText').value), byEm = new Map((state.emails || []).map(e => [e.email, e]));
+      const fresh = found.filter(e => !byEm.has(e)), fill = found.filter(e => { const x = byEm.get(e), c = creds.get(e); return x && c && ((c.password && c.password !== x.password) || (c.recovery && c.recovery !== x.recovery)); });
+      const nPw = found.filter(e => creds.get(e) && creds.get(e).password).length, nRec = found.filter(e => creds.get(e) && creds.get(e).recovery).length;
+      $('#eaSum').innerHTML = found.length ? `<b>${plural(fresh.length, 'new email')}</b>${fill.length ? ` · ${plural(fill.length, 'saved email')} get${fill.length === 1 ? 's' : ''} ${'its password / recovery email'}` : ''}${found.length - fresh.length - fill.length ? ` · <span class="muted">${found.length - fresh.length - fill.length} already in your list (skipped)</span>` : ''}${fresh.length ? ` · ${esc([...new Set(fresh.map(emlProvider))].slice(0, 4).join(', '))}` : ''}${nPw || nRec ? `<div class="small muted" style="margin-top:4px">${nPw ? `${plural(nPw, 'password')}` : ''}${nPw && nRec ? ' and ' : ''}${nRec ? `${plural(nRec, 'recovery email')}` : ''} read from the lines — saved with each address, not added as emails of their own.</div>` : ''}` : $('#eaText').value.trim() ? '<span style="color:var(--danger)">No email addresses found</span>' : '';
+      $('#eaGo').disabled = !fresh.length && !fill.length; $('#eaGo').textContent = fresh.length ? `Add ${plural(fresh.length, 'email')}` : fill.length ? `Update ${plural(fill.length, 'email')}` : 'Add';
+      upd.fill = fill; upd.creds = creds;
       return fresh;
     };
     $('#eaText').oninput = debounce(upd, 120);
     $('#eaGroup').onchange = async e => { if (e.target.value !== '__new') return; const nm = await askText('New email group', '', { ok: 'Add group' }); const id = nm && nm.trim() ? ensureEmlGroup(nm) : ''; $('#eaGroup').innerHTML = emlGroupOpts(id); };
     $('#eaGo').onclick = () => {
-      const fresh = upd(); if (!fresh.length) return;
+      const fresh = upd(), fill = upd.fill || [], creds = upd.creds || new Map(); if (!fresh.length && !fill.length) return;
       snapshot('add emails'); const g = $('#eaGroup').value === '__new' ? '' : $('#eaGroup').value, notes = $('#eaNotes').value.trim(), t = Date.now();
-      fresh.forEach((e, i) => state.emails.push({ id: uid(), email: e, groupId: g, notes, createdAt: t + i, updatedAt: t + i }));
-      closeDlg('dlgEmlAdd'); save(); PAGES.accounts.render(); toast(`Added ${plural(fresh.length, 'email')}`, { undo: true });
+      fresh.forEach((e, i) => { const c = creds.get(e) || {}; state.emails.push({ id: uid(), email: e, password: c.password || '', recovery: c.recovery || '', groupId: g, notes, createdAt: t + i, updatedAt: t + i }); });
+      fill.forEach(e => { const x = state.emails.find(y => y.email === e), c = creds.get(e); if (c.password) x.password = c.password; if (c.recovery) x.recovery = c.recovery; x.updatedAt = t; });
+      closeDlg('dlgEmlAdd'); save(); PAGES.accounts.render(); toast([fresh.length ? `Added ${plural(fresh.length, 'email')}` : '', fill.length ? `updated ${plural(fill.length, 'email')}` : ''].filter(Boolean).join(' · ').replace(/^u/, m => fresh.length ? m : 'U'), { undo: true });
     };
   }
   if (!state.emails) state.emails = [];
@@ -199,6 +222,7 @@ function meEditEmails(ids) {
     fields: [
       ...(one ? [{ k: 'email', l: 'Email', type: 'text', clear: false, set: (e, v) => { const x = emlExtract(v)[0]; if (x) e.email = x; } }] : []),
       { k: 'groupId', l: 'Group', type: 'select', opts: () => [['', 'No group'], ...(state.emailGroups || []).map(g => [g.id, g.name])], clear: false, newOpt: { label: '+ New group…', make: async () => { const nm = await askText('New email group', '', { ok: 'Add group' }); return nm && nm.trim() ? ensureEmlGroup(nm) : null; } } },
+      ...(one ? [{ k: 'password', l: 'Password', type: 'text', clear: false }, { k: 'recovery', l: 'Recovery email', type: 'text', clear: false, set: (e, v) => { const x = emlExtract(v)[0]; e.recovery = x || ''; } }] : []),
       { k: 'notes', l: 'Notes', type: 'area' },
     ],
     extra: one ? `<div style="margin-top:12px"><button class="sm danger" id="emDelOne">Delete this email</button></div>` : '',

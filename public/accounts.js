@@ -23,7 +23,7 @@ const accGroupOptions = sel => `<option value="">No group</option>${(state.accou
 let accSel = new Set();
 const accStoreLabel = a => a.store === 'custom' ? (a.storeName || 'Other') : Parser.storeInfo(a.store).label;
 const accStoreBadge = a => a.store === 'custom' ? `<span class="badge"><i style="background:var(--faint)"></i>${esc(a.storeName || 'Other')}</span>` : storeBadge(a.store);
-function newAccount(f) { return Object.assign({ id: uid(), store: 'target', storeName: '', email: '', password: '', phone: '', profileId: '', groupId: '', status: 'new', notes: '', createdAt: Date.now(), updatedAt: Date.now() }, f || {}); }
+function newAccount(f) { return Object.assign({ id: uid(), store: 'target', storeName: '', email: '', password: '', recovery: '', phone: '', profileId: '', groupId: '', status: 'new', notes: '', createdAt: Date.now(), updatedAt: Date.now() }, f || {}); }
 const accKey = a => (a.store === 'custom' ? 'c:' + norm(a.storeName) : a.store) + '|' + String(a.email || '').toLowerCase().trim();
 
 // Orders sent to this email at this store tell how the account is doing
@@ -166,7 +166,7 @@ function openAccount(id, prefill) {
 function readAccount() {
   if (!$('#aEmail')) return;
   curAcc.store = $('#aStore').value; curAcc.storeName = $('#aStoreName') ? $('#aStoreName').value.trim() : curAcc.storeName;
-  curAcc.email = $('#aEmail').value.trim(); curAcc.password = $('#aPw').value; curAcc.phone = $('#aPhone').value.trim();
+  curAcc.email = $('#aEmail').value.trim(); curAcc.password = $('#aPw').value; curAcc.recovery = $('#aRec') ? $('#aRec').value.trim() : (curAcc.recovery || ''); curAcc.phone = $('#aPhone').value.trim();
   curAcc.profileId = $('#aProf').value; curAcc.status = $('#aStatus').value; curAcc.notes = $('#aNotes').value;
   if ($('#aGroup') && $('#aGroup').value !== '__new') curAcc.groupId = $('#aGroup').value;
 }
@@ -179,6 +179,7 @@ function renderAccount() {
       <div class="s2" ${a.store === 'custom' ? '' : 'hidden'} id="aStoreNameWrap"><label>Store name</label><input id="aStoreName" value="${esc(a.storeName)}" placeholder="e.g. Kith"></div>
       <div class="s2"><label>Email or username</label><input id="aEmail" value="${esc(a.email)}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
       <div class="s2"><label>Password</label><div class="hstack" style="gap:6px"><input id="aPw" type="password" value="${esc(a.password)}" autocomplete="new-password" spellcheck="false" style="flex:1;min-width:0"><button class="sm" id="aPwShow">Show</button><button class="sm" id="aPwCopy">Copy</button><button class="sm" id="aPwGen" title="Make a strong password">Generate</button></div></div>
+      <div class="s2"><label>Recovery email</label><input id="aRec" value="${esc(a.recovery || '')}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="optional"></div>
       <div class="s2"><label>Phone on the account</label><input id="aPhone" value="${esc(a.phone)}" inputmode="tel" autocomplete="off"></div>
       <div class="s2"><label>Status</label><select id="aStatus">${ACC_STATUS.map(s => `<option value="${s.k}" ${a.status === s.k ? 'selected' : ''}>${s.l}</option>`).join('')}</select></div>
       <div class="s2"><label>Group</label><select id="aGroup">${accGroupOptions(a.groupId)}</select></div>
@@ -209,7 +210,7 @@ function wireAccDlg() {
 }
 
 /* ---------- import: email:password lists or spreadsheets ---------- */
-const ACC_COLS = { email: ['email', 'username', 'login', 'user', 'accountemail', 'emailaddress'], password: ['password', 'pass', 'pw', 'pwd', 'accountpassword'], store: ['store', 'site', 'retailer', 'website', 'shop'], phone: ['phone', 'phonenumber', 'mobile'], profile: ['profile', 'profilename'], status: ['status', 'state'], group: ['group', 'groupname', 'folder', 'category'], notes: ['notes', 'note', 'comment', 'comments'] };
+const ACC_COLS = { recovery: ['recovery', 'recoveryemail', 'backupemail', 'recoveryaddress'], email: ['email', 'username', 'login', 'user', 'accountemail', 'emailaddress'], password: ['password', 'pass', 'pw', 'pwd', 'accountpassword'], store: ['store', 'site', 'retailer', 'website', 'shop'], phone: ['phone', 'phonenumber', 'mobile'], profile: ['profile', 'profilename'], status: ['status', 'state'], group: ['group', 'groupname', 'folder', 'category'], notes: ['notes', 'note', 'comment', 'comments'] };
 const ACC_MAP = {}; for (const [k, arr] of Object.entries(ACC_COLS)) arr.forEach(a => ACC_MAP[a] = k);
 function parseAccountsText(text, defStore) {
   const t = String(text || '').replace(/^﻿/, '').trim(); if (!t) return [];
@@ -227,17 +228,19 @@ function parseAccountsText(text, defStore) {
     // email:password  /  email:password:store  /  email,password  /  email password
     for (const l of lines) {
       const m = l.match(/^\s*([^\s:,;|\t]+@[^\s:,;|\t]+|[^\s:,;|\t]{3,})\s*[:,;|\t]\s*(\S(?:.*?\S)?)\s*$/); if (!m) continue;
-      let pw = m[2], store = '';
+      let pw = m[2], store = '', recovery = '';
+      const rc = m[1].includes('@') && emlCredLine(l);   // email:password:recovery (Outlook lists)
+      if (rc && rc.recovery) { recovery = rc.recovery; pw = rc.password; }
       const tail = pw.match(/^(.*?)\s*[:|\t]\s*([A-Za-z][A-Za-z0-9 .'&\-]{2,30})$/); // email:password:store
       if (tail && Parser.STORES.some(s => norm(s.label) === norm(tail[2]) || s.key === norm(tail[2]))) { pw = tail[1]; store = tail[2]; }
-      out.push({ email: m[1], password: pw, store });
+      out.push({ email: m[1], password: pw, store, recovery });
     }
   }
   return out.map(v => {
     const sk = v.store ? (Parser.STORES.find(s => s.key === norm(v.store) || norm(s.label) === norm(v.store)) || {}).key : '';
     const st = v.status ? (ACC_STATUS.find(s => norm(s.l) === norm(v.status) || s.k === norm(v.status)) || (/ban/i.test(v.status) ? ACCS.banned : /lock/i.test(v.status) ? ACCS.locked : /work|good|active|ok/i.test(v.status) ? ACCS.active : null)) : null;
     const p = v.profile ? state.profiles.find(x => String(x.name || '').trim().toLowerCase() === v.profile.trim().toLowerCase()) : null;
-    return newAccount({ store: sk || (v.store ? 'custom' : defStore), storeName: sk ? '' : (v.store || ''), email: v.email, password: v.password || '', phone: v.phone || '', status: st ? st.k : 'new', notes: v.notes || '', profileId: p ? p.id : '', groupName: v.group || '' });
+    return newAccount({ store: sk || (v.store ? 'custom' : defStore), storeName: sk ? '' : (v.store || ''), email: v.email, password: v.password || '', recovery: v.recovery || '', phone: v.phone || '', status: st ? st.k : 'new', notes: v.notes || '', profileId: p ? p.id : '', groupName: v.group || '' });
   });
 }
 let accImp = [];
@@ -261,7 +264,7 @@ function wireAccImport() {
     for (const a of accImp) {
       if (a.groupName) a.groupId = ensureAccGroup(a.groupName); delete a.groupName;
       const ex = byKey.get(accKey(a));
-      if (ex) { if (a.password) ex.password = a.password; if (a.phone) ex.phone = a.phone; if (a.notes) ex.notes = [ex.notes, a.notes].filter(Boolean).join('\n'); if (a.profileId && !ex.profileId) ex.profileId = a.profileId; if (a.groupId) ex.groupId = a.groupId; if (a.status !== 'new') ex.status = a.status; ex.updatedAt = Date.now(); updated++; }
+      if (ex) { if (a.password) ex.password = a.password; if (a.recovery) ex.recovery = a.recovery; if (a.phone) ex.phone = a.phone; if (a.notes) ex.notes = [ex.notes, a.notes].filter(Boolean).join('\n'); if (a.profileId && !ex.profileId) ex.profileId = a.profileId; if (a.groupId) ex.groupId = a.groupId; if (a.status !== 'new') ex.status = a.status; ex.updatedAt = Date.now(); updated++; }
       else { if (!a.groupId && AF.group !== 'all' && AF.group !== 'none' && accGroupById(AF.group)) a.groupId = AF.group; state.accounts.push(a); byKey.set(accKey(a), a); added++; }
     }
     state.settings.lastAccStore = $('#aiStore').value;

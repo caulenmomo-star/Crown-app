@@ -1,6 +1,10 @@
 /* Kingpin - release notes. Kingpin is in prerelease, so versions stay at 0.x until it's finished. */
 'use strict';
 const CHANGELOG = [
+  { v: '0.25.2', date: '2026-12-05', title: 'Outlook email:password:recovery lines', items: [
+    'Pasting email:password:recovery lines (Outlook / Hotmail lists) into Accounts → Email list: only the account’s own address is added, and the password and recovery email are saved with it (shown on the row, with “copy login”). Recovery addresses are no longer added as emails of their own.',
+    'Accounts → Import reads them too: the recovery email is split off the password (passwords with a colon in them stay whole), saved on the account, and editable in the account window.',
+  ] },
   { v: '0.25.1', date: '2026-12-04', title: 'Change cards on profiles', items: [
     'Profiles → Change cards (in the selection bar, or the header for the profiles on screen): swap every selected profile’s card for cards from another card group. Number, expiry, CVV and name on card are all replaced.',
     'It picks cards no other profile is using first, shows old → new before you confirm, can move the profiles into the card group’s matching profile group, and can be undone.',

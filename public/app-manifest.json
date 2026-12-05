@@ -6,8 +6,8 @@
    "size": 21647
   },
   "accounts.js": {
-   "sha256": "3a85c5425f6878701ba6127e99001fd339a7e950c9ab15b952316e9e56a51f27",
-   "size": 31417
+   "sha256": "ab3e22138ab12c6d3ce2d8cdced1e2fa0bdf8e16ddd9340bfbeb6beae4400e11",
+   "size": 32048
   },
   "aco.js": {
    "sha256": "20542615e9230e36ef33aa2546c17323a7d2598fd510a91e18fa9a1b7b8b149b",
@@ -50,8 +50,8 @@
    "size": 2160
   },
   "changelog.js": {
-   "sha256": "69506e3e25606a25ab41eea95eaa4ee38bb9c2babed063b819e4ccbf9db80b44",
-   "size": 47617
+   "sha256": "603fb60263f0a99cb7881c3ccb52e6af02771ae86bcbc5fe8f5fab5263539640",
+   "size": 48213
   },
   "checkin.js": {
    "sha256": "33daf4b11b05f7e59f29f6a21a3e5fde6759fc164e6211d0655705e2cfa43e93",
@@ -62,7 +62,7 @@
    "size": 6418
   },
   "core.js": {
-   "sha256": "e9f7470eed0daff291f6899e77bbb63038c4acc4a97a8f6848f5513da2fc9100",
+   "sha256": "50b136f4e75057aa4caef9f375043ceaa393237e8e821d03b90ab57ad28c6af4",
    "size": 55512
   },
   "ct-icon-180.png": {
@@ -94,8 +94,8 @@
    "size": 21072
   },
   "emails.js": {
-   "sha256": "f3090ac7a3edfcd61330c7b08c318a6fec141543a063abe95baabc905ed589d8",
-   "size": 24524
+   "sha256": "cedd3527c2145975f3bf8219400f3f9846bd49636e89376499762a9c622180ac",
+   "size": 28391
   },
   "fill.css": {
    "sha256": "b59fb4bf7e17b91b2051dd6b02531d8a0edbf5a5064a0dc321ae05afd1b35e4c",
@@ -361,5 +361,5 @@
   "/api/update/check",
   "/api/vault"
  ],
- "version": "0.25.1"
+ "version": "0.25.2"
 }
