@@ -2,6 +2,11 @@
 
 Kingpin is in prerelease, so versions stay at 0.x until it’s finished.
 
+## v0.26.1 — Stay unlocked (2026-12-05)
+
+- Stay unlocked: Kingpin no longer asks for your password every time it opens. Leave “Keep me unlocked on this device” ticked when you unlock or sign in, and the phone app, new tabs and the desktop app go straight in.
+- Turn it on or off per device in Settings → Security. While it’s on, the auto-lock timer is off; “Lock now” (or Sign out) makes that device ask for the password again. Changing your password on another device also makes it ask again.
+
 ## v0.26.0 — Raffles (2026-12-05)
 
 - New Raffles tab (under Orders): when Target, Pokémon Center or another store emails one of your accounts that it was picked (“You’ve been selected”, an invite code), it lands here with the account, the profile, a countdown to the checkout deadline, the Check out button from the email and the code to copy.

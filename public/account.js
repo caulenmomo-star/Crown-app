@@ -30,6 +30,7 @@ const Account = (() => {
       box.innerHTML = head('Sign in to your account.') + ann + `
         <div class="field"><label for="acEmail">Email</label><input id="acEmail" type="email" autocomplete="username" inputmode="email" autocapitalize="off" value="${esc(remembered())}"></div>
         <div class="field"><label for="acPw">Password</label><input id="acPw" type="password" autocomplete="current-password"></div>
+        ${typeof Stay !== 'undefined' && Stay.supported() ? Stay.boxHtml('acStay') : ''}
         <button class="primary" id="acGo">Sign in</button>${errBox()}
         <div class="hstack acfoot"><button class="linkbtn" data-ap="forgot">Forgot password?</button><span class="spacer"></span>${cloudInfo.signupsOpen !== false ? '<button class="linkbtn" data-ap="signup">Create an account</button>' : ''}</div>`;
       $('#acGo').onclick = signIn; enter(['#acEmail', '#acPw'], signIn);
@@ -152,11 +153,13 @@ const Account = (() => {
     const r = await api('/api/vault');
     if (!r.vault) throw new Error('Your data couldn’t be found. Contact support.');
     let k = keys.key, s = keys.salt;
-    if (r.vault.salt !== b64e(keys.salt)) { s = b64d(r.vault.salt); k = (await deriveKeys(keys.pw, s)).key; }
-    let data; try { data = await decryptWithKey(r.vault, k); } catch (_) { throw new Error('Your password doesn’t open your saved data.'); }
+    const again = () => { const e = new Error('Sign in again.'); e.data = { auth: 1 }; return e; };   // kept-unlocked key no longer fits (password changed)
+    if (r.vault.salt !== b64e(keys.salt)) { if (!keys.pw) throw again(); s = b64d(r.vault.salt); k = (await deriveKeys(keys.pw, s)).key; }
+    let data; try { data = await decryptWithKey(r.vault, k); } catch (_) { if (!keys.pw) throw again(); throw new Error('Your password doesn’t open your saved data.'); }
     cryptoKey = k; salt = s; state = migrate(data); rev = r.rev; baseJSON = JSON.stringify(data); acct = r.account || acct;
     if (typeof lastUnlockPw !== 'undefined' && keys.pw) { lastUnlockPw = keys.pw; clearTimeout(lastUnlockT); lastUnlockT = setTimeout(() => { lastUnlockPw = ''; }, 5 * 60000); }
-    keys.pw = null; notice = '';
+    const typed = !!keys.pw; keys.pw = null; notice = '';
+    if (typed && typeof Stay !== 'undefined') Stay.afterUnlock();
     $('#acct').hidden = true; $('#lock').hidden = true; $('#app').hidden = false; $('#noServerBanner').hidden = true;
     lastActivity = Date.now(); applyRoute(); if (typeof onUnlocked === 'function') onUnlocked();
     showAnnouncement();
@@ -192,7 +195,16 @@ const Account = (() => {
     try { const r = await api('/api/export'); if (!r.vault) throw new Error('No data saved yet.'); download(`kingpin-backup-${stamp()}.json`, JSON.stringify(r.vault), 'application/json'); }
     catch (e) { fail(e); }
   }
-  function signOut() { authKey = null; acctEmail = null; keys = null; acct = null; setPanel('signin'); }
+  function signOut() { authKey = null; acctEmail = null; keys = null; acct = null; if (typeof Stay !== 'undefined') Stay.forget(); setPanel('signin'); }
+  // opening Kingpin on a device that was left unlocked (Stay): no password needed
+  async function resume(key, saltBytes, auth, email) {
+    keys = { key, auth, salt: saltBytes, pw: null }; acctEmail = email; authKey = auth;
+    try {
+      acct = (await api('/api/account')).account;
+      if (!acct.access) { show(); setPanel(acct.reason === 'verify' ? 'verify' : 'paywall'); return true; }
+      await openVault(); return true;
+    } catch (e) { keys = null; acct = null; throw e; }
+  }
   function showAnnouncement() {
     const t = (acct && acct.announcement) || cloudInfo.announcement; const bar = $('#annBar');
     if (!bar) return; bar.hidden = !t; bar.querySelector('span').textContent = t || '';
@@ -244,5 +256,5 @@ const Account = (() => {
       catch (e) { toast(e.message); }
     };
   }
-  return { boot, show, setPanel, lostAccess, card, wireCard, get acct() { return acct; }, signOut, info: () => acct, async reload() { acct = (await api('/api/account')).account; return acct; } };
+  return { boot, resume, show, setPanel, lostAccess, card, wireCard, get acct() { return acct; }, signOut, info: () => acct, async reload() { acct = (await api('/api/account')).account; return acct; } };
 })();

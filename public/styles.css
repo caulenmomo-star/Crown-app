@@ -1328,3 +1328,5 @@ dialog.mbread[open]{display:flex;flex-direction:column}
 .rfcard.missed,.rfcard.lost,.rfcard.skipped{opacity:.75}
 .rfbanner{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:14px;border-color:var(--selLine);background:var(--selBg)}
 @media (max-width:640px){.rflist{grid-template-columns:1fr}}
+.staybox{margin:2px 0 12px;font-size:13px;color:var(--muted)}
+.staybox input{margin-right:2px}

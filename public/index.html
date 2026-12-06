@@ -25,6 +25,7 @@
     <div class="field"><label for="pw1">Password</label><input type="password" id="pw1" autocomplete="current-password"></div>
     <div class="field" id="pw2wrap" hidden><label for="pw2">Confirm password</label><input type="password" id="pw2" autocomplete="new-password"></div>
     <div class="field" id="codeWrap" hidden><label for="setupCode">Setup code</label><input id="setupCode" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX"></div>
+    <label class="check staybox" id="lockStayWrap"><input type="checkbox" id="lockStay" checked> <span>Keep me unlocked on this device</span></label>
     <button class="primary" id="lockBtn" disabled>Unlock</button>
     <div class="err" id="lockErr"></div>
     <div class="hstack" style="justify-content:space-between;margin-top:10px">
@@ -406,6 +407,7 @@
 
 <script src="parser.js"></script>
 <script src="core.js"></script>
+<script src="stay.js"></script>
 <script src="changelog.js"></script>
 <script src="install.js"></script>
 <script src="botformats.js"></script>

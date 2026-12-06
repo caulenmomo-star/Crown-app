@@ -1,6 +1,6 @@
 /* Kingpin - core: state, encryption, storage, server API, navigation, undo, shared helpers. */
 'use strict';
-const VERSION = '0.26.0'; // prerelease: stays 0.x until Kingpin is finished (see changelog.js)
+const VERSION = '0.26.1'; // prerelease: stays 0.x until Kingpin is finished (see changelog.js)
 const $ = (s, el) => (el || document).querySelector(s);
 // A filled-in profile form coming back (crowntools…/#kpform=…): take it out of the address before navigation sees it
 let KP_FORM_REPLY = '';
@@ -224,7 +224,7 @@ async function cloudSave(opts) {
       if (opts && opts.newAuthKey) body.newAuthKey = opts.newAuthKey;
       const r = await api('/api/vault', body, 'PUT');
       rev = r.rev; baseJSON = json; vaultBlob = blob; lastSaveOk = true;
-      if (opts && opts.newAuthKey) authKey = opts.newAuthKey;
+      if (opts && opts.newAuthKey) { authKey = opts.newAuthKey; if (typeof Stay !== 'undefined' && Stay.pref()) Stay.save(); }
       setSaveStat('ok', 'Saved ' + new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }));
       return;
     } catch (e) {
@@ -496,7 +496,7 @@ document.addEventListener('click', e => {
 /* ---------- lock / unlock ---------- */
 const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('crown') : null;
 const TAB_ID = uid();
-if (bc) bc.onmessage = e => { if (e.data && e.data.type === 'unlocked' && e.data.tab !== TAB_ID && cryptoKey && !CLOUD) { lock('Kingpin was unlocked in another tab, so this tab locked itself to keep your data in sync.'); } };
+if (bc) bc.onmessage = e => { if (e.data && e.data.type === 'unlocked' && e.data.tab !== TAB_ID && cryptoKey && !CLOUD) { lock('Kingpin was unlocked in another tab, so this tab locked itself to keep your data in sync.', { keep: true }); } };
 async function loadBlob() {
   const local = readLocal(); let remote = null;
   if (SERVER && !CLOUD) { try { remote = (await api('/api/vault')).vault; } catch (_) { } }
@@ -524,6 +524,7 @@ async function setupLock(msg) {
   if (CLOUD && cloudInfo.accounts && typeof Account !== 'undefined') { Account.show(msg); return; }
   $('#app').hidden = true; $('#lock').hidden = false;
   $('#pw1').value = ''; $('#pw2').value = ''; $('#lockErr').textContent = msg || '';
+  if ($('#lockStay')) { $('#lockStay').checked = typeof Stay !== 'undefined' && Stay.pref(); $('#lockStayWrap').hidden = !(typeof Stay !== 'undefined' && Stay.supported()); }
   if (!window.crypto || !crypto.subtle) { $('#lockSub').textContent = CLOUD ? 'This browser can’t encrypt here. Update your browser (Safari, Chrome or Edge).' : 'This browser can’t encrypt here. Open Kingpin in Chrome, Edge or Safari using Start Kingpin.'; return; }
   if (CLOUD) {
     try { const s = await api('/api/salt'); cloudExists = !!s.exists; }
@@ -576,14 +577,16 @@ async function doUnlock() {
     }
     lastUnlockPw = pw; clearTimeout(lastUnlockT); lastUnlockT = setTimeout(() => { lastUnlockPw = ''; }, 5 * 60000);
     if (bc) bc.postMessage({ type: 'unlocked', tab: TAB_ID });
+    if (typeof Stay !== 'undefined') Stay.afterUnlock();
     $('#setupCode').value = '';
     $('#lock').hidden = true; $('#app').hidden = false; $('#noServerBanner').hidden = SERVER;
     lastActivity = Date.now(); applyRoute(); if (typeof onUnlocked === 'function') onUnlocked();
   } catch (e) { cryptoKey = null; if (CLOUD && mode !== 'unlock') authKey = null; $('#lockErr').textContent = e.message; }
   finally { renderLockUI(); }
 }
-async function lock(msg) {
+async function lock(msg, opts) {
   if (cryptoKey && (pendingSave || saving)) { try { await saveNow({ force: true }); } catch (_) { } }
+  if (!(opts && opts.keep) && typeof Stay !== 'undefined') Stay.forget();   // locking on purpose: the next open asks for the password
   cryptoKey = null; authKey = null; baseJSON = null; rev = 0; state = blankState(); lastUndo = null; lastUnlockPw = '';
   if (typeof MB !== 'undefined') { MB.run++; MB.rows = []; MB.key = ''; MB.loaded = false; MB.loading = false; MB.sel.clear(); MB.f = null; MB.q = ''; MB.srv = null; MB.folders = {}; }
   if (typeof selected !== 'undefined') selected.clear();
@@ -594,7 +597,7 @@ async function lock(msg) {
 }
 let lastActivity = Date.now();
 ['mousemove', 'keydown', 'mousedown', 'wheel', 'touchstart'].forEach(ev => document.addEventListener(ev, () => { lastActivity = Date.now(); }, { passive: true }));
-function idleLockCheck() { const m = state.settings && state.settings.autoLockMin; if (cryptoKey && m && Date.now() - lastActivity > m * 60000) lock('Locked after ' + m + ' minutes of inactivity.'); }
+function idleLockCheck() { const m = state.settings && state.settings.autoLockMin; if (cryptoKey && m && !(typeof Stay !== 'undefined' && Stay.pref()) && Date.now() - lastActivity > m * 60000) lock('Locked after ' + m + ' minutes of inactivity.'); }
 setInterval(idleLockCheck, 20000);
 // coming back to the tab or app after a long time locks right away instead of showing your data first
 window.addEventListener('pageshow', idleLockCheck);
@@ -664,6 +667,7 @@ const Crown = {
         const s = route.page === 'profiles' ? $('#search') : $('#pg-' + route.page + ' input[data-search]'); if (s) { e.preventDefault(); s.focus(); }
       }
     });
+    if (typeof Stay !== 'undefined' && !/[?&](verify|reset|billing)=/.test(location.search) && await Stay.resume()) return;
     if (CLOUD && cloudInfo.accounts && typeof Account !== 'undefined') await Account.boot(); else await setupLock();
   },
 };

@@ -1,6 +1,10 @@
 /* Kingpin - release notes. Kingpin is in prerelease, so versions stay at 0.x until it's finished. */
 'use strict';
 const CHANGELOG = [
+  { v: '0.26.1', date: '2026-12-05', title: 'Stay unlocked', items: [
+    'Stay unlocked: Kingpin no longer asks for your password every time it opens. Leave “Keep me unlocked on this device” ticked when you unlock or sign in, and the phone app, new tabs and the desktop app go straight in.',
+    'Turn it on or off per device in Settings → Security. While it’s on, the auto-lock timer is off; “Lock now” (or Sign out) makes that device ask for the password again. Changing your password on another device also makes it ask again.',
+  ] },
   { v: '0.26.0', date: '2026-12-05', title: 'Raffles', items: [
     'New Raffles tab (under Orders): when Target, Pokémon Center or another store emails one of your accounts that it was picked (“You’ve been selected”, an invite code), it lands here with the account, the profile, a countdown to the checkout deadline, the Check out button from the email and the code to copy.',
     'You get an alert when a win comes in and again 2 hours and 30 minutes before the deadline — on your phone too, with phone notifications on. Home shows a banner while wins are waiting.',

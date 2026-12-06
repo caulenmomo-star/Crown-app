@@ -643,7 +643,9 @@ PAGES.settings = {
         <label class="check" style="margin-top:12px"><input type="checkbox" id="setBg3d" ${document.documentElement.classList.contains('bg3d') ? 'checked' : ''}> Soft glow behind the page <span class="small faint">(this device)</span></label></div>
       <div class="cols2">
         <div class="card"><h3>Security</h3>
-          <div class="small muted" style="margin-bottom:8px">Lock automatically after</div>
+          ${typeof Stay !== 'undefined' && Stay.supported() ? `<label class="check" style="margin-bottom:4px"><input type="checkbox" id="stStay" ${Stay.pref() ? 'checked' : ''}> Stay unlocked on this device</label>
+          <div class="small faint" style="margin-bottom:12px">${Stay.pref() ? 'Opening Kingpin here goes straight in — no password. Anyone using this device can open it. “Lock now” makes it ask again.' : 'Kingpin asks for your password every time it opens here.'}</div>` : ''}
+          <div class="small muted" style="margin-bottom:8px;${typeof Stay !== 'undefined' && Stay.pref() ? 'opacity:.5' : ''}">Lock automatically after${typeof Stay !== 'undefined' && Stay.pref() ? ' <span class="faint">(off while staying unlocked)</span>' : ''}</div>
           <div class="chips" id="stLock">${[[0, 'Never'], [5, '5 min'], [15, '15 min'], [30, '30 min'], [60, '1 hour']].map(([v, l]) => `<button class="chip ${S.autoLockMin === v ? 'on' : ''}" data-v="${v}">${l}</button>`).join('')}</div>
           <div class="hstack" style="margin-top:14px"><button id="stPass">Change password</button><button id="stLockNow">Lock now</button></div>
           ${typeof tfaCardHtml === 'function' ? tfaCardHtml() : ''}</div>
@@ -712,6 +714,7 @@ PAGES.settings = {
     $('#stLock').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; S.autoLockMin = +b.dataset.v; save(); PAGES.settings.render(); };
     $('#stPass').onclick = () => { ['cpOld', 'cpNew', 'cpNew2'].forEach(i => $('#' + i).value = ''); $('#cpErr').textContent = ''; openDlg('dlgPass'); };
     $('#stLockNow').onclick = () => lock();
+    if ($('#stStay')) $('#stStay').onchange = async e => { if (e.target.checked) { await Stay.on(); toast('Kingpin will stay unlocked on this device'); } else { await Stay.off(); toast('Kingpin will ask for your password each time it opens here'); } PAGES.settings.render(); };
     if (CLOUD && typeof Account !== 'undefined') Account.wireCard();
     wireNotifCard(); wireStockxCard(); if (typeof wireBgCard === 'function') wireBgCard();
     $('#stUnkOff').onclick = () => { S.trackUnknown = false; save(); PAGES.settings.render(); };
@@ -808,6 +811,7 @@ $('#cpGo').onclick = async () => {
       try { await saveNow({ force: true, newAuthKey: ks.auth }); } catch (_) { }
       if (!lastSaveOk) { salt = oldSalt; cryptoKey = oldKey; $('#cpErr').textContent = 'Couldn’t change it right now — check your connection and try again.'; return; }
     } else await saveNow();
+    if (typeof Stay !== 'undefined' && Stay.pref()) Stay.save();
     closeDlg('dlgPass'); toast(CLOUD ? 'Password changed. Your other devices will ask for the new one.' : 'Password changed. Old backup files still use the old password.');
   } finally { $('#cpGo').disabled = false; }
 };
