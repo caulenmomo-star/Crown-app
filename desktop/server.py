@@ -39,7 +39,7 @@ from email.header import decode_header, make_header
 from email.utils import getaddresses, parsedate_to_datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "0.26.2"  # prerelease - stays 0.x until Kingpin is finished
+VERSION = "0.26.3"  # prerelease - stays 0.x until Kingpin is finished
 HOST = "127.0.0.1"
 BASE_PORT = int(os.environ.get("CROWN_PORT", "8787"))
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -1138,19 +1138,35 @@ def mail_search(req):
 
 
 def mail_from(req):
-    """Every email from one sender domain (e.g. pokemon.com), all time - just the UIDs. Used for the Pokémon Center account list."""
+    """Every email whose sender matches any of a few words (e.g. pokemon.com, pokemon_com for Hide My Email, the name
+    "Pokémon Center"), all time - just the UIDs. Used for the Pokémon Center accounts list."""
     acc = req.get("account") or {}
     folder = _mail_folder(req)
-    q = str(req.get("from") or "").strip().lower()[:100]
-    if not re.match(r"^[a-z0-9@._-]{3,100}$", q):
+    terms = req.get("terms") or ([req.get("from")] if req.get("from") else [])
+    terms = [str(t or "").strip()[:60] for t in terms][:6]
+    terms = [t for t in terms if len(t) >= 3 and not re.search(r'["\\\r\n]', t)]
+    if not terms:
         raise UserError("Bad sender.")
 
     def run(c):
+        M = c["M"]
         info = ensure_folder(c, folder, force=True)
-        typ, data = c["M"].uid("SEARCH", None, "FROM", imap_quote(q))
-        if typ != "OK":
-            raise UserError("The mail server couldn't search for that.")
-        return {"ok": True, "uidValidity": str(info.get("uidvalidity") or ""), "uids": [int(u) for u in (data[0].split() if data and data[0] else [])]}
+        hit = set()
+        for t in terms:
+            typ, data = "NO", None
+            try:
+                if t.isascii():
+                    typ, data = M.uid("SEARCH", None, "FROM", imap_quote(t))
+                else:
+                    M.literal = t.encode("utf-8")
+                    typ, data = M.uid("SEARCH", "CHARSET", "UTF-8", "FROM")
+            except imaplib.IMAP4.error:
+                typ = "NO"
+            finally:
+                M.literal = None
+            if typ == "OK":
+                hit.update(int(u) for u in (data[0].split() if data and data[0] else []))
+        return {"ok": True, "uidValidity": str(info.get("uidvalidity") or ""), "uids": sorted(hit)}
 
     return with_retry(acc, run)
 

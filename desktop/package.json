@@ -1,7 +1,7 @@
 {
   "name": "kingpin",
   "productName": "Kingpin",
-  "version": "0.26.2",
+  "version": "0.26.3",
   "description": "Kingpin for Mac and Windows",
   "main": "main.js",
   "author": "Kingpin",

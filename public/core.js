@@ -1,6 +1,6 @@
 /* Kingpin - core: state, encryption, storage, server API, navigation, undo, shared helpers. */
 'use strict';
-const VERSION = '0.26.2'; // prerelease: stays 0.x until Kingpin is finished (see changelog.js)
+const VERSION = '0.26.3'; // prerelease: stays 0.x until Kingpin is finished (see changelog.js)
 const $ = (s, el) => (el || document).querySelector(s);
 // A filled-in profile form coming back (crowntools…/#kpform=…): take it out of the address before navigation sees it
 let KP_FORM_REPLY = '';
@@ -430,6 +430,7 @@ const ICONS = {
   skus: '<path d="M4 5h3M4 9h3M4 13h3M4 17h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M10 5v12M13 5v12M15.5 5v12M18 5v12M20 5v12" stroke="currentColor" stroke-width="1.6"/>',
   aco: '<circle cx="8.5" cy="8.5" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="16.5" cy="9.5" r="2.4" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5M14.5 14.3c.6-.2 1.3-.3 2-.3 2.3 0 4 1.5 4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
   raffles: '<path d="M4 8.5V6.8C4 6.36 4.36 6 4.8 6h14.4c.44 0 .8.36.8.8v1.7a2 2 0 0 0 0 4v1.7c0 .44-.36.8-.8.8H4.8c-.44 0-.8-.36-.8-.8v-1.7a2 2 0 0 0 0-4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" transform="translate(0 2)"/><path d="M14 8.5v7" stroke="currentColor" stroke-width="1.6" stroke-dasharray="1.6 1.8"/>',
+  pkc: '<circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.8 12h5.4M14.8 12h5.4" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/>',
   checkin: '<rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 12.3l2.4 2.4 4.8-5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
   settings: '<circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
 };
@@ -438,7 +439,7 @@ const ICONS = {
 const HUBS = [
   { k: 'home', l: 'Home', side: '', icon: 'dashboard', pages: [['dashboard', 'Dashboard'], ['news', 'News']] },
   { k: 'checkout', l: 'Checkout', side: 'Checkout', icon: 'profiles', pages: [['profiles', 'Profiles'], ['accounts', 'Accounts'], ['cards', 'Cards'], ['skus', 'SKU lists'], ['aco', 'ACO']] },
-  { k: 'track', l: 'Orders', side: 'Orders & tracking', icon: 'orders', pages: [['orders', 'Orders'], ['raffles', 'Raffles'], ['packages', 'Packages'], ['preorders', 'Pre-orders'], ['calendar', 'Calendar'], ['houses', 'Houses'], ['checkin', 'Check-in']] },
+  { k: 'track', l: 'Orders', side: 'Orders & tracking', icon: 'orders', pages: [['orders', 'Orders'], ['raffles', 'Raffles'], ['pkc', 'PKC'], ['packages', 'Packages'], ['preorders', 'Pre-orders'], ['calendar', 'Calendar'], ['houses', 'Houses'], ['checkin', 'Check-in']] },
   { k: 'resell', l: 'Resell', side: 'Reselling', icon: 'inventory', pages: [['inventory', 'Inventory'], ['sales', 'Sales'], ['spending', 'Spending']] },
   { k: 'mail', l: 'Email', side: 'Email', icon: 'mail', pages: [['mail', 'Mailbox'], ['inboxes', 'Inboxes']] },
   { k: 'setup', l: 'More', side: 'Setup', icon: 'more', pages: [['settings', 'Settings']] },

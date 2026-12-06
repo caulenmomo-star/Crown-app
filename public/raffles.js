@@ -87,19 +87,18 @@ PAGES.raffles = {
     const all = rfList(), q = RF.q.trim().toLowerCase();
     const groups = { won: all.filter(x => rfStatus(x) === 'todo'), done: all.filter(x => ['bought', 'skipped'].includes(rfStatus(x))), missed: all.filter(x => rfStatus(x) === 'missed'), entered: all.filter(x => x.state === 'entered'), lost: all.filter(x => x.state === 'lost') };
     groups.won.sort((a, b) => (a.deadline || 9e15) - (b.deadline || 9e15));
-    const tabs = [['won', 'To check out'], ['entered', 'Entered'], ['done', 'Checked out'], ['missed', 'Missed'], ['lost', 'Not picked']].concat(typeof pkcHtml === 'function' ? [['pkc', 'PKC accounts']] : []);
-    if (typeof pkcRows === 'function') groups.pkc = pkcRows();
+    const tabs = [['won', 'To check out'], ['entered', 'Entered'], ['done', 'Checked out'], ['missed', 'Missed'], ['lost', 'Not picked']];
+    if (RF.tab === 'pkc') RF.tab = 'won';
     let list = groups[RF.tab] || [];
     if (q) list = list.filter(x => [x.product, x.to, rfStoreLabel(x), (rfProfile(x) || {}).name, x.code].join(' ').toLowerCase().includes(q));
     const soon = groups.won.filter(x => x.deadline && x.deadline - Date.now() < 2 * 36e5).length;
     pg.innerHTML = `<div class="pagehead"><h1>Raffles</h1><span class="sub">${groups.won.length ? `<b style="color:var(--warn)">${plural(groups.won.length, 'win')} to check out</b>${soon ? ` · ${soon} ending within 2 hours` : ''}` : 'Wins from Target, Pokémon Center and other drawings land here'}</span><div class="spacer"></div><button id="rfAdd">+ Add by hand</button></div>
-      <div class="toolbar"><input class="search" data-search id="rfQ" placeholder="${RF.tab === 'pkc' ? 'Search email, profile…' : 'Search item, email, profile…'}  ( / )" value="${esc(RF.q)}">
+      <div class="toolbar"><input class="search" data-search id="rfQ" placeholder="Search item, email, profile…  ( / )" value="${esc(RF.q)}">
         <div class="chips" id="rfTabs">${tabs.map(([k, l]) => `<button class="chip ${RF.tab === k ? 'on' : ''}" data-rt="${k}">${l}<span class="n">${groups[k].length}</span></button>`).join('')}</div></div>
-      ${RF.tab === 'pkc' ? pkcHtml(q) : list.length ? `<div class="rflist">${list.map(rfCard).join('')}</div>` : `<div class="empty"><div class="big">🎟️</div><b>${RF.tab === 'won' ? 'No raffle wins waiting' : 'Nothing here yet'}</b><div class="small muted" style="max-width:460px;margin:6px auto 0">${RF.tab === 'won' ? 'When a store emails one of your accounts that it was picked — “You’ve been selected”, “You’re invited”, an invite code — it shows up here with the deadline and a button to check out, and you get an alert. Email sync reads them from your inboxes.' : ''}</div></div>`}`;
+      ${list.length ? `<div class="rflist">${list.map(rfCard).join('')}</div>` : `<div class="empty"><div class="big">🎟️</div><b>${RF.tab === 'won' ? 'No raffle wins waiting' : 'Nothing here yet'}</b><div class="small muted" style="max-width:460px;margin:6px auto 0">${RF.tab === 'won' ? 'When a store emails one of your accounts that it was picked — “You’ve been selected”, “You’re invited”, an invite code — it shows up here with the deadline and a button to check out, and you get an alert. Email sync reads them from your inboxes.' : ''}</div></div>`}`;
     pg.querySelectorAll('[data-rt]').forEach(b => b.onclick = () => { RF.tab = b.dataset.rt; this.render(); });
     $('#rfQ').oninput = debounce(e => { RF.q = $('#rfQ').value; this.render(); setTimeout(() => { const i = $('#rfQ'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }); }, 200);
     $('#rfAdd').onclick = rfAddByHand;
-    if (RF.tab === 'pkc') pkcWire(pg);
     pg.querySelectorAll('[data-rfact]').forEach(b => b.onclick = e => { e.stopPropagation(); rfAct(b.dataset.rfact, b.dataset.id); });
     clearInterval(RF.timer);
     RF.timer = setInterval(() => { if (!$('#pg-raffles') || $('#pg-raffles').hidden) { clearInterval(RF.timer); return; } $('#pg-raffles').querySelectorAll('[data-left]').forEach(el => { const ms = +el.dataset.left; el.textContent = rfLeft(ms); el.classList.toggle('urgent', ms - Date.now() < 2 * 36e5); }); }, 30000);

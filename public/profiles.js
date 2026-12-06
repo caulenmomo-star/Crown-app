@@ -121,6 +121,28 @@ function visibleProfiles() {
   }
   return list;
 }
+// the same card on two profiles of one group (category): the bot would hit that card twice in one drop
+function cardClashes(list) {
+  const ids = new Set(list.map(p => p.id)), done = new Set(), out = [];
+  for (const p of list) {
+    const d = cardDigits(p.cardNumber); if (d.length < 12) continue;
+    const k = p.categoryId + '|' + d; if (done.has(k)) continue; done.add(k);
+    const same = state.profiles.filter(q => q.categoryId === p.categoryId && cardDigits(q.cardNumber) === d);
+    if (same.length > 1) out.push({ cat: p.categoryId, last4: d.slice(-4), all: same, sel: same.filter(q => ids.has(q.id)) });
+  }
+  return out.sort((a, b) => b.sel.length - a.sel.length);
+}
+function clashHtml(list, fixId) {
+  const C = cardClashes(list); if (!C.length) return '';
+  const both = C.filter(c => c.sel.length > 1).length;
+  return `<div class="clash ${both ? 'bad' : ''}"><div class="clhead"><b>⚠ ${both ? `${plural(both, 'card')} used on more than one of these profiles` : 'Cards also on other profiles in the same group'}</b>${both && fixId ? `<button class="sm" id="${fixId}">Keep one profile per card</button>` : ''}</div>
+    ${C.slice(0, 12).map(c => `<div class="clrow small"><span class="mono">•••• ${esc(c.last4)}</span> <span class="faint">in “${esc(catName(c.cat))}”:</span> ${c.all.map(q => c.sel.includes(q) ? `<b>${esc(q.name || 'Untitled')}</b>` : `<span class="faint">${esc(q.name || 'Untitled')} (not picked)</span>`).join(', ')}</div>`).join('')}${C.length > 12 ? `<div class="small faint">+ ${C.length - 12} more</div>` : ''}</div>`;
+}
+function keepOnePerCard() {
+  let n = 0;
+  for (const c of cardClashes(state.profiles.filter(p => selected.has(p.id)))) c.sel.slice(1).forEach(q => { selected.delete(q.id); n++; });
+  renderTable(); if (n) toast(`Unpicked ${plural(n, 'profile')} that shared a card`);
+}
 function selectedTargets() { const v = visibleProfiles(); if (!selected.size) return v; return v.filter(p => selected.has(p.id)).concat(state.profiles.filter(p => selected.has(p.id) && !v.includes(p))); }
 function targetLabel() { const n = selectedTargets().length; return `— ${selected.size ? '' : 'all '}${n} ${selected.size ? 'selected ' : ''}profile${n === 1 ? '' : 's'}${selected.size ? '' : (view === 'all' ? '' : ' in ' + catName(view))}`; }
 let _pstats = null;
@@ -154,11 +176,12 @@ function renderTable() {
   $('#docBanner').innerHTML = doctorBanner();
   $('#profSub').textContent = (view === 'all' ? 'All categories' : catName(view)) + ' · ' + plural(list.length, 'profile');
   $$('#pg-profiles th.sort').forEach(th => { th.querySelector('.arr')?.remove(); if (th.dataset.sort === psort.key) th.insertAdjacentHTML('beforeend', `<span class="arr">${psort.dir > 0 ? '▲' : '▼'}</span>`); });
+  const clashIds = new Set(selected.size ? cardClashes(state.profiles.filter(p => selected.has(p.id))).filter(c => c.sel.length > 1).flatMap(c => c.sel.map(q => q.id)) : []);
   $('#rows').innerHTML = list.map(p => {
     const h = health(p); const s = st[p.id] || {};
     return `<tr data-id="${p.id}" class="${selected.has(p.id) ? 'sel' : ''}">
     <td class="cb"><input type="checkbox" data-cb="${p.id}" ${selected.has(p.id) ? 'checked' : ''} aria-label="Select"></td>
-    <td class="c-name"><strong>${esc(p.name) || '<span class="muted">Untitled</span>'}</strong>${h.length ? ` <span class="warnicon" title="${esc(h.join('\n'))}">⚠</span>` : ''}</td>
+    <td class="c-name"><strong>${esc(p.name) || '<span class="muted">Untitled</span>'}</strong>${clashIds.has(p.id) ? ' <span class="clashtag" title="Another picked profile in this group has the same card">same card</span>' : ''}${h.length ? ` <span class="warnicon" title="${esc(h.join('\n'))}">⚠</span>` : ''}</td>
     ${(() => { const v = verdictOf(p), L = LEVEL[v.level]; return `<td class="c-health"><span class="hpill h-${v.level}" title="${esc(v.reasons.join('\n') || (v.level === 'new' ? 'No orders yet' : 'Orders are getting through'))}"><i style="background:${L.c}"></i>${L.l}</span>${v.orders ? `<span class="small faint hrec" title="${esc(`${v.wins} went through (${v.stuck} shipped or delivered, ${v.pending} pending) · ${v.demand} cancelled for item demand${v.limit ? ` · ${v.limit} quantity limit (doesn’t count)` : ''}`)}">${v.wins}✓ ${v.demand}✕</span>` : ''}</td>`; })()}
     <td class="c-email">${esc(p.email)}</td><td class="c-ship">${esc(shipName(p))}</td>
     <td class="c-city">${esc(p.shipCity)}</td><td class="c-state">${esc(p.shipState)}</td><td class="c-card">${p.cardNumber ? `<span class="faint small">${cardBrand(p.cardNumber)}</span> ${cardMask(p.cardNumber)}${p.cardExpMonth || p.cardExpYear ? `<span class="faint small c-exp2">${esc(`${p.cardExpMonth}/${String(p.cardExpYear).slice(-2)}`)}</span>` : ''}` : ''}</td>
@@ -172,6 +195,7 @@ function renderTable() {
   $('#selbar').hidden = selected.size === 0;
   $('#pTableWrap').classList.toggle('selmode', !!(pSelMode || selected.size)); $('#pSelMode').textContent = pSelMode || selected.size ? 'Done' : 'Select';
   $('#selCount').textContent = `${selected.size} selected`;
+  { const h = selected.size ? clashHtml(state.profiles.filter(p => selected.has(p.id)), 'clashFix') : ''; $('#selClash').hidden = !h; $('#selClash').innerHTML = h; if ($('#clashFix')) $('#clashFix').onclick = keepOnePerCard; }
   $('#moveSel').innerHTML = `<option value="">Move to…</option>` + catOptions('');
 }
 $('#cats').onclick = async e => {
@@ -565,6 +589,7 @@ const EXP_FORMATS = () => [
 function renderExport() {
   $('#expScope').innerHTML = [['sel', `Selected (${selected.size})`], ['view', `Current view (${visibleProfiles().length})`], ['all', `All (${state.profiles.length})`]].map(([v, l]) => `<button class="chip ${EXP.scope === v ? 'on' : ''}" data-v="${v}" ${v === 'sel' && !selected.size ? 'disabled' : ''}>${l}</button>`).join('');
   $('#expFmt').innerHTML = EXP_FORMATS().map(f => `<button class="fmttile ${EXP.fmt === f.id ? 'on' : ''}" data-v="${f.id}">${f.icon}<span class="fn">${esc(f.name)}</span><span class="fs">${esc(f.sub)}</span></button>`).join('');
+  { const list = EXP.scope === 'sel' ? state.profiles.filter(p => selected.has(p.id)) : EXP.scope === 'view' ? visibleProfiles() : state.profiles; $('#expClash').innerHTML = clashHtml(list, EXP.scope === 'sel' ? 'expClashFix' : ''); if ($('#expClashFix')) $('#expClashFix').onclick = () => { keepOnePerCard(); renderExport(); }; }
   $('#expGo').textContent = 'Download' + (BotFormats && BotFormats.byId[EXP.fmt] ? ' for ' + BotFormats.byId[EXP.fmt].name : '');
 }
 $('#expScope').onclick = e => { const b = e.target.closest('[data-v]'); if (b && !b.disabled) { EXP.scope = b.dataset.v; renderExport(); } };

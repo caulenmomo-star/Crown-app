@@ -2,6 +2,13 @@
 
 Kingpin is in prerelease, so versions stay at 0.x until it’s finished.
 
+## v0.26.3 — PKC page and same-card warning (2026-12-06)
+
+- PKC is now its own page, right after Raffles (and its own tab on the phone).
+- Fixed: subscriptions and accounts from Pokémon Center’s emails weren’t being found — mail through Hide My Email has a rewritten sender. Kingpin now reads the sender of every email in each inbox (once, then only new ones), so the list only shows addresses Pokémon Center actually emailed — never your profiles or saved logins.
+- Two separate views: “Subscribed · from emails” (account made, newsletter, last newsletter, and whether a PKC profile exists for that email) and “PKC profiles” (profiles in a PKC / Pokémon category, each with what its email shows).
+- Profiles: when you pick profiles (and in Export), Kingpin warns when the same card is on another profile in the same group — with a “Keep one profile per card” button.
+
 ## v0.26.2 — Pokémon Center accounts (2026-12-06)
 
 - Raffles → PKC accounts: every address Pokémon Center has emailed, with whether the account was made (the “Welcome to your Pokémon Center account” email) and whether it’s on the newsletter (the “Welcome to the Pokémon Center” opt-in, or newsletters arriving).

@@ -1345,3 +1345,20 @@ dialog.mbread[open]{display:flex;flex-direction:column}
   .pkcem{grid-column:1/-1}
   .pkcrow>[data-l]::before{content:attr(data-l);display:block;font-size:11px;color:var(--muted)}
 }
+/* PKC page */
+.pkcsum{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.pkcbox{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px 14px;border-radius:12px;text-align:left;white-space:normal;min-width:0}
+.pkcbox b{font-size:24px;letter-spacing:-.4px}
+.pkcbox.on{border-color:var(--selLine);background:var(--selBg)}
+.pkcerr{margin-bottom:12px;border-color:var(--warnLine);color:var(--warnText)}
+.pkcprof{color:var(--text)}
+.pkcstat{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Profiles: same card twice in one group */
+#selClash{margin:8px 0 10px}
+.clash{border:1px solid var(--warnLine);background:rgba(240,180,60,.07);border-radius:10px;padding:10px 12px;display:grid;gap:4px}
+.clash.bad{border-color:rgba(239,91,91,.55);background:rgba(239,91,91,.08)}
+.clash .clhead{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.clash .clrow{overflow-wrap:anywhere}
+#expClash .clash{margin-top:10px}
+.clashtag{font-size:11px;padding:1px 6px;border-radius:6px;background:rgba(239,91,91,.16);color:var(--danger);font-weight:600;white-space:nowrap}
+@media (max-width:640px){.pkcsum{grid-template-columns:1fr 1fr}.pkcbox b{font-size:20px}}

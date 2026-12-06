@@ -50,8 +50,8 @@
    "size": 2160
   },
   "changelog.js": {
-   "sha256": "e03f406d16027664df2d7ff9b3bdf0903ab9b19199470d2e1df6966c412b5763",
-   "size": 50512
+   "sha256": "9177d3aa0115916d8176cf70c891b37ee1cd4cda1dbaa736fb9e8ea08e2be467",
+   "size": 51462
   },
   "checkin.js": {
    "sha256": "33daf4b11b05f7e59f29f6a21a3e5fde6759fc164e6211d0655705e2cfa43e93",
@@ -62,8 +62,8 @@
    "size": 6418
   },
   "core.js": {
-   "sha256": "3c347e0607898509eae26cbd7048583d2cec190d3ee9203e9666ca37fae40dd0",
-   "size": 56596
+   "sha256": "c62a70c3fb86175e9582e368723d47fdfd510886d694c3724e8efb0f146a6f76",
+   "size": 56871
   },
   "ct-icon-180.png": {
    "sha256": "d58821d5e97b52c66a03893641c793df7f35e65ed7523bb63af4ffa5f4bf0186",
@@ -110,8 +110,8 @@
    "size": 18741
   },
   "index.html": {
-   "sha256": "6203a03e1f7279d6579effce9397d2326b829dd04cdec168b5360bccad1b4a86",
-   "size": 33950
+   "sha256": "5baa006b8be61c15664c2dd0a777708dcceaecfe741a2102892be461a5a0d701",
+   "size": 34095
   },
   "install.css": {
    "sha256": "f0f1e17e621604747b95349dbdd9764ecc77e21e4d614df317c88b35e73b44ca",
@@ -202,8 +202,8 @@
    "size": 5365
   },
   "pkc.js": {
-   "sha256": "4cf1febcfba440c5d2e6d1682e07b82f521d2bf0398b648dd99cf1a528e8c485",
-   "size": 8610
+   "sha256": "d125cbbd63af6cd555f9739cbba4f6e724a30e79acf081d2c80261507669bc21",
+   "size": 14505
   },
   "pkdata.js": {
    "sha256": "ad94c598583b007ec2d870deec3fe452582eeac019bdbf671e53cfa41337fe74",
@@ -222,16 +222,16 @@
    "size": 6291
   },
   "profiles.js": {
-   "sha256": "889f8d66c1db2f8678173a407c640a858e258638503a8ac37211ac9c5a810290",
-   "size": 55497
+   "sha256": "d5461fdf4b5fef26eedb480d9cfe84a4c5c8f0f3c0eecefa1ee8a564bf64e210",
+   "size": 58206
   },
   "qr.js": {
    "sha256": "8f8da85dea32f616e536ea466d367b205ed6fd35ce7e48e38a6ec6c3e5484df6",
    "size": 7854
   },
   "raffles.js": {
-   "sha256": "2269c706fb76581ddfe8b297c35e897d14fe2efc24ae48137c9be3382fc1643c",
-   "size": 15263
+   "sha256": "a8a0479800a5f8a4517cfae5a865c5350d5216d8cc395bbecb3e24438bccc191",
+   "size": 15047
   },
   "refund.html": {
    "sha256": "2d0b2f8818f6f0c1b0957b5ee287b7499b1235a8fe979e72aaf7b27a3d5c9593",
@@ -266,8 +266,8 @@
    "size": 5186
   },
   "styles.css": {
-   "sha256": "b8c2da488f210c37fa439d466c046882e46b6b951f9d517d88a8e17b9272ffa2",
-   "size": 103713
+   "sha256": "890da48d8c7b6fbee8dacabd185a97a33a38bb312f0a48c88d80fccf0a13f48d",
+   "size": 104976
   },
   "sw.js": {
    "sha256": "d862586d8fb98182205e395017e48844782b5db2870e8588a53eaa0d53662f72",
@@ -373,5 +373,5 @@
   "/api/update/check",
   "/api/vault"
  ],
- "version": "0.26.2"
+ "version": "0.26.3"
 }
