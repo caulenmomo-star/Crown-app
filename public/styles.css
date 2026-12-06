@@ -1330,3 +1330,18 @@ dialog.mbread[open]{display:flex;flex-direction:column}
 @media (max-width:640px){.rflist{grid-template-columns:1fr}}
 .staybox{margin:2px 0 12px;font-size:13px;color:var(--muted)}
 .staybox input{margin-right:2px}
+/* Raffles → PKC accounts */
+.pkcbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.pkclist{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.pkchead,.pkcrow{display:grid;grid-template-columns:minmax(220px,2.2fr) 1.2fr 1.4fr 1.2fr .6fr;gap:10px;align-items:center;padding:9px 14px}
+.pkchead{background:var(--panel2);border-bottom:1px solid var(--line)}
+.pkcrow+.pkcrow{border-top:1px solid var(--line)}
+.pkcem{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pkcyes{color:var(--good);font-size:13px}
+.pkcno{color:var(--faint);font-size:13px}
+@media (max-width:760px){
+  .pkchead{display:none}
+  .pkcrow{grid-template-columns:1fr 1fr;gap:4px 12px;padding:10px 12px}
+  .pkcem{grid-column:1/-1}
+  .pkcrow>[data-l]::before{content:attr(data-l);display:block;font-size:11px;color:var(--muted)}
+}

@@ -1,6 +1,6 @@
 /* Kingpin - core: state, encryption, storage, server API, navigation, undo, shared helpers. */
 'use strict';
-const VERSION = '0.26.1'; // prerelease: stays 0.x until Kingpin is finished (see changelog.js)
+const VERSION = '0.26.2'; // prerelease: stays 0.x until Kingpin is finished (see changelog.js)
 const $ = (s, el) => (el || document).querySelector(s);
 // A filled-in profile form coming back (crowntools…/#kpform=…): take it out of the address before navigation sees it
 let KP_FORM_REPLY = '';
@@ -105,7 +105,7 @@ function migrate(s) {
   for (const k of Object.keys(b)) if (s[k] === undefined) s[k] = b[k];
   if (!Array.isArray(s.categories) || !s.categories.length) s.categories = b.categories;
   s.settings = Object.assign({}, DEFAULT_SETTINGS, s.settings || {});
-  for (const k of ['accounts', 'accountGroups', 'emails', 'emailGroups', 'cardGroups', 'cards', 'inventory', 'sales', 'expenses', 'unmatchedScans', 'discordFeeds', 'botCheckouts', 'itemLinks', 'notifications', 'raffles', 'acoClients', 'acoCheckouts', 'acoInvoices', 'skuLists']) if (!Array.isArray(s[k])) s[k] = [];
+  for (const k of ['accounts', 'accountGroups', 'emails', 'emailGroups', 'cardGroups', 'cards', 'inventory', 'sales', 'expenses', 'unmatchedScans', 'discordFeeds', 'botCheckouts', 'itemLinks', 'notifications', 'raffles', 'pkcAccts', 'acoClients', 'acoCheckouts', 'acoInvoices', 'skuLists']) if (!Array.isArray(s[k])) s[k] = [];
   s.profiles.forEach(p => { if (!p.id) p.id = uid(); if (p.notes == null) p.notes = ''; if (!p.categoryId || !s.categories.some(c => c.id === p.categoryId)) p.categoryId = s.categories[0].id; });
   s.orders.forEach(o => { o.items = o.items || []; o.tracking = o.tracking || []; o.history = o.history || []; o.messageIds = o.messageIds || []; o.emails = o.emails || []; });
   s.v = 2;

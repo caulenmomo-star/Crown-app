@@ -1,6 +1,11 @@
 /* Kingpin - release notes. Kingpin is in prerelease, so versions stay at 0.x until it's finished. */
 'use strict';
 const CHANGELOG = [
+  { v: '0.26.2', date: '2026-12-06', title: 'Pokémon Center accounts', items: [
+    'Raffles → PKC accounts: every address Pokémon Center has emailed, with whether the account was made (the “Welcome to your Pokémon Center account” email) and whether it’s on the newsletter (the “Welcome to the Pokémon Center” opt-in, or newsletters arriving).',
+    'It searches all your connected inboxes for every Pokémon Center email ever, not just recent ones, and keeps up by itself after each email sync. Unsubscribes, orders and your saved Pokémon Center logins with no emails are shown too.',
+    'Filter by Account + newsletter, No newsletter or No account, search, and copy the list of emails.',
+  ] },
   { v: '0.26.1', date: '2026-12-05', title: 'Stay unlocked', items: [
     'Stay unlocked: Kingpin no longer asks for your password every time it opens. Leave “Keep me unlocked on this device” ticked when you unlock or sign in, and the phone app, new tabs and the desktop app go straight in.',
     'Turn it on or off per device in Settings → Security. While it’s on, the auto-lock timer is off; “Lock now” (or Sign out) makes that device ask for the password again. Changing your password on another device also makes it ask again.',

@@ -50,8 +50,8 @@
    "size": 2160
   },
   "changelog.js": {
-   "sha256": "0e65430fec7c052dc0c1c2665e9b834ec20b6d235cb39d874fadb79b185a8893",
-   "size": 49797
+   "sha256": "e03f406d16027664df2d7ff9b3bdf0903ab9b19199470d2e1df6966c412b5763",
+   "size": 50512
   },
   "checkin.js": {
    "sha256": "33daf4b11b05f7e59f29f6a21a3e5fde6759fc164e6211d0655705e2cfa43e93",
@@ -62,8 +62,8 @@
    "size": 6418
   },
   "core.js": {
-   "sha256": "98f43efc661974e9a70436705ff754c3549a8114e8057e8ee8b01543f75833b0",
-   "size": 56584
+   "sha256": "3c347e0607898509eae26cbd7048583d2cec190d3ee9203e9666ca37fae40dd0",
+   "size": 56596
   },
   "ct-icon-180.png": {
    "sha256": "d58821d5e97b52c66a03893641c793df7f35e65ed7523bb63af4ffa5f4bf0186",
@@ -110,8 +110,8 @@
    "size": 18741
   },
   "index.html": {
-   "sha256": "91b6ba79944d6b6ec6cf0363e7c4c2fc659d8af2398150f9e8d522da604bf019",
-   "size": 33919
+   "sha256": "6203a03e1f7279d6579effce9397d2326b829dd04cdec168b5360bccad1b4a86",
+   "size": 33950
   },
   "install.css": {
    "sha256": "f0f1e17e621604747b95349dbdd9764ecc77e21e4d614df317c88b35e73b44ca",
@@ -201,6 +201,10 @@
    "sha256": "f960aaea892844f5336a0abfb67870e192c1fdd11d701a6c98e2466ee1acfb88",
    "size": 5365
   },
+  "pkc.js": {
+   "sha256": "4cf1febcfba440c5d2e6d1682e07b82f521d2bf0398b648dd99cf1a528e8c485",
+   "size": 8610
+  },
   "pkdata.js": {
    "sha256": "ad94c598583b007ec2d870deec3fe452582eeac019bdbf671e53cfa41337fe74",
    "size": 19564
@@ -226,8 +230,8 @@
    "size": 7854
   },
   "raffles.js": {
-   "sha256": "722362e12b4d08b3338ff0bea295bb899eff72bda2b66802e4d6d9de07196b60",
-   "size": 15005
+   "sha256": "2269c706fb76581ddfe8b297c35e897d14fe2efc24ae48137c9be3382fc1643c",
+   "size": 15263
   },
   "refund.html": {
    "sha256": "2d0b2f8818f6f0c1b0957b5ee287b7499b1235a8fe979e72aaf7b27a3d5c9593",
@@ -262,8 +266,8 @@
    "size": 5186
   },
   "styles.css": {
-   "sha256": "a49177aa03e03969ea2a799d62de4c2b7063e621c5680382aa1c0865b1ecf3f8",
-   "size": 102852
+   "sha256": "b8c2da488f210c37fa439d466c046882e46b6b951f9d517d88a8e17b9272ffa2",
+   "size": 103713
   },
   "sw.js": {
    "sha256": "d862586d8fb98182205e395017e48844782b5db2870e8588a53eaa0d53662f72",
@@ -369,5 +373,5 @@
   "/api/update/check",
   "/api/vault"
  ],
- "version": "0.26.1"
+ "version": "0.26.2"
 }
