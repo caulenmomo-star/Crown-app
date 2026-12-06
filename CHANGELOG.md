@@ -2,6 +2,11 @@
 
 Kingpin is in prerelease, so versions stay at 0.x until it’s finished.
 
+## v0.26.4 — PKC: Outlook forwards (2026-12-06)
+
+- PKC now picks up Pokémon Center mail forwarded from Outlook / Hotmail addresses: Outlook’s mailbox forwarding (listed under the Outlook address), and “FW:” emails from an Outlook forwarding rule — the welcome emails by their subject, newsletters by reading the forwarded text.
+- Forwards from other stores (Target, Walmart, orders) and Microsoft’s own mail are skipped. The first check after updating reads your inboxes again.
+
 ## v0.26.3 — PKC page and same-card warning (2026-12-06)
 
 - PKC is now its own page, right after Raffles (and its own tab on the phone).

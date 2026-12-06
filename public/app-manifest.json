@@ -50,8 +50,8 @@
    "size": 2160
   },
   "changelog.js": {
-   "sha256": "9177d3aa0115916d8176cf70c891b37ee1cd4cda1dbaa736fb9e8ea08e2be467",
-   "size": 51462
+   "sha256": "053d368ece730b74adfd26e79ccefa26726abf9ed0b95850febf74c1d882957b",
+   "size": 51997
   },
   "checkin.js": {
    "sha256": "33daf4b11b05f7e59f29f6a21a3e5fde6759fc164e6211d0655705e2cfa43e93",
@@ -62,7 +62,7 @@
    "size": 6418
   },
   "core.js": {
-   "sha256": "c62a70c3fb86175e9582e368723d47fdfd510886d694c3724e8efb0f146a6f76",
+   "sha256": "88c3252247a7045901e83b235e59c4601477446665069a624c23251e05b2084b",
    "size": 56871
   },
   "ct-icon-180.png": {
@@ -202,8 +202,8 @@
    "size": 5365
   },
   "pkc.js": {
-   "sha256": "d125cbbd63af6cd555f9739cbba4f6e724a30e79acf081d2c80261507669bc21",
-   "size": 14505
+   "sha256": "e4df0b3164ca45122650de683b045b695a1bcca30308606d58c54c13ba1fc7a1",
+   "size": 17953
   },
   "pkdata.js": {
    "sha256": "ad94c598583b007ec2d870deec3fe452582eeac019bdbf671e53cfa41337fe74",
@@ -373,5 +373,5 @@
   "/api/update/check",
   "/api/vault"
  ],
- "version": "0.26.3"
+ "version": "0.26.4"
 }

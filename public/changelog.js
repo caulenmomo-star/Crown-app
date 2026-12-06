@@ -1,6 +1,10 @@
 /* Kingpin - release notes. Kingpin is in prerelease, so versions stay at 0.x until it's finished. */
 'use strict';
 const CHANGELOG = [
+  { v: '0.26.4', date: '2026-12-06', title: 'PKC: Outlook forwards', items: [
+    'PKC now picks up Pokémon Center mail forwarded from Outlook / Hotmail addresses: Outlook’s mailbox forwarding (listed under the Outlook address), and “FW:” emails from an Outlook forwarding rule — the welcome emails by their subject, newsletters by reading the forwarded text.',
+    'Forwards from other stores (Target, Walmart, orders) and Microsoft’s own mail are skipped. The first check after updating reads your inboxes again.',
+  ] },
   { v: '0.26.3', date: '2026-12-06', title: 'PKC page and same-card warning', items: [
     'PKC is now its own page, right after Raffles (and its own tab on the phone).',
     'Fixed: subscriptions and accounts from Pokémon Center’s emails weren’t being found — mail through Hide My Email has a rewritten sender. Kingpin now reads the sender of every email in each inbox (once, then only new ones), so the list only shows addresses Pokémon Center actually emailed — never your profiles or saved logins.',

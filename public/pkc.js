@@ -17,25 +17,44 @@ const PKC_RX = {
 // the real sender, Hide My Email undone
 const pkcReal = f => (typeof mbReal === 'function' ? mbReal(f) : String(f || '').toLowerCase());
 const pkcIsPkc = (real, raw, name) => /@([a-z0-9-]+\.)*pokemon(center)?\.com$/.test(real) || (/pokemon(center)?[._]com/i.test(raw) && /@(icloud|me|mac)\.com$|privaterelay/i.test(raw)) || (/^pok[eé]mon center$/i.test(String(name || '').trim()) && !/narvar|reddit|turnto/i.test(raw));
-// one header row from /api/imap/headers → the address it was sent to
-function pkcRow(r, inbox) {
-  const [uidv, ts, fname, from, to, subj, , , list] = r;
+const PKC_FW = /^(\s*(fw|fwd|tr|wg|rv)\s*:\s*)+/i;
+// one header row from /api/imap/headers → the address it was sent to.
+// Forwarded mail: Outlook's forwarding keeps Pokémon Center as the sender and the Outlook address in To (read as usual);
+// an Outlook rule that forwards ("FW: …") sends it from the Outlook address itself — that address is the account.
+// Those whose subject alone can't tell go in fwq, and their text is checked after (see pkcFwBodies).
+function pkcRow(r, inbox, fwq, user) {
+  const [uidv, ts, fname, from, to0, subj0, , , list] = r;
   const real = pkcReal(from);
-  if (!to || !pkcIsPkc(real, from, fname)) return false;
+  let to = to0, subj = subj0 || '';
+  if (!pkcIsPkc(real, from, fname)) {
+    if (!PKC_FW.test(subj)) return false;
+    const inner = subj.replace(PKC_FW, ''), fwd = String(real || '').toLowerCase();
+    if (!fwd || fwd === String(user || '').toLowerCase()) { if (fwq && !/order|ship|deliver|track/i.test(inner)) fwq.push({ r, inbox }); return false; }   // you forwarded it yourself: the text says to whom
+    if (PKC_RX.acct.test(inner) || PKC_RX.optin.test(inner)) { to = fwd; subj = inner; return pkcPut(uidv, ts, real, to, subj, false, inbox); }
+    // clearly another store's email (Target, Walmart, an order #…): no need to open it
+    const st = typeof Parser !== 'undefined' ? Parser.detectStore('', inner, '') : 'other';
+    if (st !== 'other' && st !== 'pokemoncenter') return false;
+    if (fwq) fwq.push({ r, inbox });
+    return false;
+  }
+  if (!to) return false;
+  return pkcPut(uidv, ts, real, to, subj, list, inbox);
+}
+function pkcPut(uidv, ts, real, to, s, list, inbox) {
   const em = String(to).toLowerCase(), L = pkcList();
   let x = L.find(y => y.id === em);
   if (!x) { x = { id: em, email: em, news: 0, orders: 0, inbox: inbox || '', seen: [] }; L.push(x); }
   const key = (inbox || '') + ':' + uidv; x.seen = x.seen || [];
   if (x.seen.includes(key)) return true;   // read already
   x.seen.push(key); if (x.seen.length > 400) x.seen = x.seen.slice(-400);
-  const s = subj || '';
+  s = s || '';
   const mark = (k, t) => { if (!x[k] || t > x[k]) x[k] = t; };
   if (PKC_RX.acct.test(s)) mark('acct', ts);
   else if (PKC_RX.unsub.test(s)) mark('unsub', ts);
   else if (PKC_RX.optin.test(s)) mark('optin', ts);
   else if (PKC_RX.order.test(s)) { x.orders++; mark('lastOrder', ts); }
   else if (/^info@/.test(real)) { }   // shipping updates, password resets…
-  else if (/^pokemon@/.test(real) || list) { x.news++; mark('lastNews', ts); }   // a newsletter came = it's on the list
+  else if (/^pokemon@/.test(real) || (list && /pokemon/.test(real))) { x.news++; mark('lastNews', ts); }   // a newsletter came = it's on the list
   x.inbox = x.inbox || inbox || ''; x.updatedAt = Date.now();
   return true;
 }
@@ -47,8 +66,37 @@ const pkcIsProfile = p => PKC_NAME.test(catName(p.categoryId)) || PKC_NAME.test(
 const pkcProfiles = () => state.profiles.filter(pkcIsProfile);
 const pkcProfilesFor = em => pkcProfiles().filter(p => p.email && normEmail(p.email) === normEmail(em));
 
+// "FW: …" emails: the forwarded text starts with the original From / Sent / To / Subject lines
+function pkcFwInfo(m) {
+  const t = String(m.text || '').slice(0, 20000) || String(m.html || '').replace(/<br\s*\/?>|<\/(p|div|tr)>/gi, '\n').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').slice(0, 20000);
+  const fm = t.match(/(?:^|\n)[\s>*]*(?:From|Von|De|Da)\s*:\s*\**([^\n]*)/i);
+  if (!fm) return null;
+  const fromLine = fm[1], addr = (fromLine.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/) || [''])[0].toLowerCase();
+  const real = pkcReal(addr);
+  if (!pkcIsPkc(real, addr, fromLine.replace(/<.*$/, '').replace(/["*]/g, '').trim())) return null;
+  const after = t.slice(fm.index, fm.index + 1500);
+  const tm = after.match(/\n[\s>*]*(?:To|An|À|A)\s*:\s*\**([^\n]*)/i), sm = after.match(/\n[\s>*]*(?:Subject|Betreff|Objet|Oggetto)\s*:\s*\**([^\n]*)/i);
+  const to = tm && (tm[1].match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/) || [''])[0].toLowerCase();
+  return { real, to, subj: sm ? sm[1].replace(/\*+/g, '').trim() : '' };
+}
+async function pkcFwBodies(a, q, nm) {
+  let found = 0; q = q.sort((x, y) => y.r[0] - x.r[0]).slice(0, 2500);
+  for (let i = 0; i < q.length; i += 40) {
+    PKC.prog = `${nm}: checking forwarded emails ${Math.min(i + 40, q.length)} of ${q.length}`; pkcRepaint();
+    const part = q.slice(i, i + 40);
+    let res; try { res = await api('/api/imap/bodies', { account: accPayload(a), uids: part.map(x => x.r[0]), maxBytes: 400000 }); } catch (_) { continue; }
+    for (const m of res.messages || []) {
+      const it = part.find(x => x.r[0] === m.uid); if (!it) continue;
+      const f = pkcFwInfo(m); if (!f) continue;
+      const [uidv, ts, , from] = it.r;
+      const to = f.to || pkcReal(from);
+      if (to && to !== String(a.user || '').toLowerCase() && pkcPut(uidv, ts, f.real, to, f.subj || String(it.r[5] || '').replace(PKC_FW, ''), false, it.inbox)) found++;
+    }
+  }
+  return found;
+}
 async function pkcScan(manual) {
-  if (!state.settings.pkcV3) { state.pkcAccts = []; state.settings.pkcScanned = 0; state.settings.pkcV3 = 1; for (const a of state.imapAccounts || []) a.pkcUid = 0; }   // the first version missed Hide My Email mail: read everything again
+  if (!state.settings.pkcV4) { state.pkcAccts = []; state.settings.pkcScanned = 0; state.settings.pkcV4 = 1; for (const a of state.imapAccounts || []) a.pkcUid = 0; }   // the first version missed Hide My Email mail: read everything again
   if (PKC.busy) return; const accs = (state.imapAccounts || []).filter(a => a.enabled !== false && a.host && a.user);
   if (!accs.length) { if (manual) toast('Connect an inbox in Settings → Email first'); return; }
   PKC.busy = true; PKC.prog = 'Searching your inboxes…'; PKC.errs = []; pkcRepaint();
@@ -60,22 +108,23 @@ async function pkcScan(manual) {
         PKC.prog = `${nm}: listing emails…`; pkcRepaint();
         // every email's sender + subject (not a server search: Hide My Email rewrites senders, and servers search them differently)
         const r = await api('/api/imap/uids', { account: accPayload(a) });
-        if (a.pkcUv !== r.uidValidity || (a.pkcV || 0) < 3) { a.pkcUv = r.uidValidity; a.pkcUid = 0; a.pkcV = 3; }
-        let need = r.uids.filter(u => u > (a.pkcUid || 0));
+        if (a.pkcUv !== r.uidValidity || (a.pkcV || 0) < 4) { a.pkcUv = r.uidValidity; a.pkcUid = 0; a.pkcV = 4; }
+        let need = r.uids.filter(u => u > (a.pkcUid || 0)); const fwq = [];
         // already loaded on the Emails page: use those, fetch only the rest
         const c = typeof mbCacheGet === 'function' ? await mbCacheGet(a.id + '|' + (a.folder || 'INBOX')) : null;
         if (c && Array.isArray(c.rows) && String(c.validity || '') === String(r.uidValidity || '')) {
           const want = new Set(need);
-          for (const row of c.rows) if (want.has(row[0])) { want.delete(row[0]); if (pkcRow(row, nm)) found++; }
+          for (const row of c.rows) if (want.has(row[0])) { want.delete(row[0]); if (pkcRow(row, nm, fwq, a.user)) found++; }
           need = [...want];
         }
         need.sort((p, q) => q - p);   // newest first
         for (let i = 0; i < need.length; i += 1000) {
           PKC.prog = `${nm}: reading ${Math.min(i + 1000, need.length).toLocaleString()} of ${need.length.toLocaleString()} emails`; pkcRepaint();
           const h = await api('/api/imap/headers', { account: accPayload(a), uids: need.slice(i, i + 1000) });
-          for (const row of h.rows) if (pkcRow(row, nm)) found++;
+          for (const row of h.rows) if (pkcRow(row, nm, fwq, a.user)) found++;
           if (i && i % 10000 === 0) save();
         }
+        if (fwq.length) found += await pkcFwBodies(a, fwq, nm);
         a.pkcUid = r.uids.reduce((m, u) => u > m ? u : m, a.pkcUid || 0);
         a.pkcAt = Date.now(); a.pkcErr = '';
       } catch (e) { a.pkcErr = e.message || 'failed'; PKC.errs.push(`${nm}: ${a.pkcErr}`); }
