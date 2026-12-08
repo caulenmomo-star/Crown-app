@@ -2,6 +2,11 @@
 
 Kingpin is in prerelease, so versions stay at 0.x until it’s finished.
 
+## v0.26.6 — Faster PKC page (2026-12-08)
+
+- PKC page is fast again: it drew every address and checked every profile against every address on each redraw — now it opens in a blink even with hundreds of addresses and thousands of profiles, shows 150 rows with “Show more”, and stays smooth while it checks your inboxes.
+- Kingpin’s saved data got much smaller (PKC was keeping a long list per address it didn’t need). “Copy emails” copies the whole filtered list.
+
 ## v0.26.5 — Costco cancellations (2026-12-07)
 
 - Fixed: Costco cancellations were counted as purchases. Costco sends them with plain subjects (“Costco.com Order Notification”, “Your Costco.com Order Number …”), so Kingpin now reads the email itself — “your order has been cancelled”, “we have cancelled your order” — and marks the order cancelled. Lines like “if you need to cancel your order…” in a confirmation don’t count.

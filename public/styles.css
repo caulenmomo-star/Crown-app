@@ -1362,3 +1362,4 @@ dialog.mbread[open]{display:flex;flex-direction:column}
 #expClash .clash{margin-top:10px}
 .clashtag{font-size:11px;padding:1px 6px;border-radius:6px;background:rgba(239,91,91,.16);color:var(--danger);font-weight:600;white-space:nowrap}
 @media (max-width:640px){.pkcsum{grid-template-columns:1fr 1fr}.pkcbox b{font-size:20px}}
+.pkcmore{margin:12px auto 0;display:block}

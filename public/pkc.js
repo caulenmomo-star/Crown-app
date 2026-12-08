@@ -40,13 +40,11 @@ function pkcRow(r, inbox, fwq, user) {
   if (!to) return false;
   return pkcPut(uidv, ts, real, to, subj, list, inbox);
 }
+let PKC_IDX = null;   // email → entry, while a check runs
 function pkcPut(uidv, ts, real, to, s, list, inbox) {
   const em = String(to).toLowerCase(), L = pkcList();
-  let x = L.find(y => y.id === em);
-  if (!x) { x = { id: em, email: em, news: 0, orders: 0, inbox: inbox || '', seen: [] }; L.push(x); }
-  const key = (inbox || '') + ':' + uidv; x.seen = x.seen || [];
-  if (x.seen.includes(key)) return true;   // read already
-  x.seen.push(key); if (x.seen.length > 400) x.seen = x.seen.slice(-400);
+  let x = PKC_IDX ? PKC_IDX.get(em) : L.find(y => y.id === em);
+  if (!x) { x = { id: em, email: em, news: 0, orders: 0, inbox: inbox || '' }; L.push(x); PKC_IDX && PKC_IDX.set(em, x); }
   s = s || '';
   const mark = (k, t) => { if (!x[k] || t > x[k]) x[k] = t; };
   if (PKC_RX.acct.test(s)) mark('acct', ts);
@@ -59,12 +57,22 @@ function pkcPut(uidv, ts, real, to, s, list, inbox) {
   return true;
 }
 const pkcNews = x => { const on = Math.max(x.optin || 0, x.lastNews || 0); return !!on && on > (x.unsub || 0); };
-const pkcMail = em => em ? pkcList().find(x => normEmail(x.email) === normEmail(em)) : null;
+// lookups, rebuilt once per page draw (not once per row)
+let PKC_MAP = null;
+function pkcMaps() {
+  const mail = new Map(), prof = new Map(), cat = new Map();
+  for (const x of pkcList()) mail.set(normEmail(x.email), x);
+  const isP = p => { const c = p.categoryId || ''; if (!cat.has(c)) cat.set(c, PKC_NAME.test(catName(c))); return cat.get(c) || PKC_NAME.test(p.name || ''); };
+  const list = state.profiles.filter(isP);
+  for (const p of list) if (p.email) { const k = normEmail(p.email); if (!prof.has(k)) prof.set(k, []); prof.get(k).push(p); }
+  return (PKC_MAP = { mail, prof, list });
+}
+const pkcMail = em => em ? (PKC_MAP || pkcMaps()).mail.get(normEmail(em)) || null : null;
 // a profile made for Pokémon Center: its category or its name says PKC / Pokémon
 const PKC_NAME = /\bpkc\b|pok[eé]mon|pokemoncenter/i;
 const pkcIsProfile = p => PKC_NAME.test(catName(p.categoryId)) || PKC_NAME.test(p.name || '');
-const pkcProfiles = () => state.profiles.filter(pkcIsProfile);
-const pkcProfilesFor = em => pkcProfiles().filter(p => p.email && normEmail(p.email) === normEmail(em));
+const pkcProfiles = () => (PKC_MAP || pkcMaps()).list;
+const pkcProfilesFor = em => (PKC_MAP || pkcMaps()).prof.get(normEmail(em)) || [];
 
 // "FW: …" emails: the forwarded text starts with the original From / Sent / To / Subject lines
 function pkcFwInfo(m) {
@@ -80,11 +88,11 @@ function pkcFwInfo(m) {
   return { real, to, subj: sm ? sm[1].replace(/\*+/g, '').trim() : '' };
 }
 async function pkcFwBodies(a, q, nm) {
-  let found = 0; q = q.sort((x, y) => y.r[0] - x.r[0]).slice(0, 2500);
+  let found = 0; q = q.sort((x, y) => y.r[0] - x.r[0]).slice(0, 1200);
   for (let i = 0; i < q.length; i += 40) {
     PKC.prog = `${nm}: checking forwarded emails ${Math.min(i + 40, q.length)} of ${q.length}`; pkcRepaint();
     const part = q.slice(i, i + 40);
-    let res; try { res = await api('/api/imap/bodies', { account: accPayload(a), uids: part.map(x => x.r[0]), maxBytes: 400000 }); } catch (_) { continue; }
+    let res; try { res = await api('/api/imap/bodies', { account: accPayload(a), uids: part.map(x => x.r[0]), maxBytes: 60000 }); } catch (_) { continue; }
     for (const m of res.messages || []) {
       const it = part.find(x => x.r[0] === m.uid); if (!it) continue;
       const f = pkcFwInfo(m); if (!f) continue;
@@ -99,7 +107,8 @@ async function pkcScan(manual) {
   if (!state.settings.pkcV4) { state.pkcAccts = []; state.settings.pkcScanned = 0; state.settings.pkcV4 = 1; for (const a of state.imapAccounts || []) a.pkcUid = 0; }   // the first version missed Hide My Email mail: read everything again
   if (PKC.busy) return; const accs = (state.imapAccounts || []).filter(a => a.enabled !== false && a.host && a.user);
   if (!accs.length) { if (manual) toast('Connect an inbox in Settings → Email first'); return; }
-  PKC.busy = true; PKC.prog = 'Searching your inboxes…'; PKC.errs = []; pkcRepaint();
+  PKC.busy = true; PKC.prog = 'Searching your inboxes…'; PKC.errs = []; pkcRepaint(true);
+  PKC_IDX = new Map(pkcList().map(x => [x.id, x]));
   let found = 0;
   try {
     for (const a of accs) {
@@ -122,7 +131,7 @@ async function pkcScan(manual) {
           PKC.prog = `${nm}: reading ${Math.min(i + 1000, need.length).toLocaleString()} of ${need.length.toLocaleString()} emails`; pkcRepaint();
           const h = await api('/api/imap/headers', { account: accPayload(a), uids: need.slice(i, i + 1000) });
           for (const row of h.rows) if (pkcRow(row, nm, fwq, a.user)) found++;
-          if (i && i % 10000 === 0) save();
+          await new Promise(r => setTimeout(r, 0));   // let the page breathe between batches
         }
         if (fwq.length) found += await pkcFwBodies(a, fwq, nm);
         a.pkcUid = r.uids.reduce((m, u) => u > m ? u : m, a.pkcUid || 0);
@@ -132,9 +141,13 @@ async function pkcScan(manual) {
     if (PKC.errs.length < accs.length) state.settings.pkcScanned = Date.now();
     save();
     if (manual) toast(PKC.errs.length ? 'Couldn’t check ' + PKC.errs[0] : found ? `Read ${plural(found, 'Pokémon Center email')}` : 'Up to date — no new Pokémon Center emails');
-  } finally { PKC.busy = false; PKC.prog = ''; pkcRepaint(); }
+  } finally { PKC.busy = false; PKC.prog = ''; PKC_IDX = null; PKC_MAP = null; pkcRepaint(true); }
 }
-function pkcRepaint() { const pg = $('#pg-pkc'); if (pg && !pg.hidden) PAGES.pkc.render(); }
+function pkcRepaint(full) {
+  const pg = $('#pg-pkc'); if (!pg || pg.hidden) return;
+  if (!full && PKC.busy && pg.querySelector('.pkcstat')) { pg.querySelector('.pkcstat').textContent = PKC.prog; return; }
+  PAGES.pkc.render();
+}
 // after every email sync (new mail only, so it's quick)
 (function () {
   if (typeof syncAll !== 'function' || syncAll.__pkc) return;
@@ -151,7 +164,10 @@ const pkcAcctCell = x => !x ? pkcNo('No emails') : x.acct ? pkcYes(x.acct, 'Made
 PAGES.pkc = {
   render() {
     const pg = $('#pg-pkc'); if (!pg) return;
+    pkcMaps();
+    if (!PKC.slim) { PKC.slim = 1; let n = 0; for (const x of pkcList()) if (x.seen) { delete x.seen; n++; } if (n) save(); }   // older versions kept a long list per address
     const q = PKC.q.trim().toLowerCase(), M = pkcList(), P = pkcProfiles();
+    const lim = PKC.lim || 150, more = n => n > lim ? `<button class="sm pkcmore" id="pkcMore">Show ${Math.min(n - lim, 300)} more of ${n.toLocaleString()}</button>` : '';
     const hasP = x => pkcProfilesFor(x.email).length > 0;
     const MF = { all: () => true, ready: x => x.acct && pkcNews(x), nonews: x => !pkcNews(x), noacct: x => !x.acct, noprof: x => !hasP(x) };
     const pm = p => pkcMail(p.email);
@@ -165,24 +181,26 @@ PAGES.pkc = {
     if (PKC.tab === 'mail') {
       let L = M.filter(MF[PKC.f] || MF.all);
       if (q) L = L.filter(x => [x.email, ...pkcProfilesFor(x.email).map(p => p.name)].join(' ').toLowerCase().includes(q));
+      PKC.cur = L.map(x => x.email);
       L.sort((a, b) => (+!!(b.acct && pkcNews(b)) - +!!(a.acct && pkcNews(a))) || (b.acct || 0) - (a.acct || 0) || a.email.localeCompare(b.email));
       body = `<div class="pkcbar"><div class="chips">${[['all', 'All'], ['ready', 'Account + newsletter'], ['nonews', 'Not subscribed'], ['noacct', 'No account email'], ['noprof', 'No PKC profile']].map(([k, l]) => `<button class="chip ${PKC.f === k ? 'on' : ''}" data-pf="${k}">${l}<span class="n">${mc[k]}</span></button>`).join('')}</div></div>
         ${L.length ? `<div class="pkclist"><div class="pkchead small muted"><span>Email (from Pokémon Center’s emails)</span><span>Account</span><span>Newsletter</span><span>Last newsletter</span><span>PKC profile</span></div>
-        ${L.map(x => { const ps = pkcProfilesFor(x.email); return `<div class="pkcrow"><div class="pkcem mono" title="${esc(x.email)}">${esc(x.email)}</div>
+        ${L.slice(0, lim).map(x => { const ps = pkcProfilesFor(x.email); return `<div class="pkcrow"><div class="pkcem mono" title="${esc(x.email)}">${esc(x.email)}</div>
           <div data-l="Account">${pkcAcctCell(x)}</div><div data-l="Newsletter">${pkcNewsCell(x)}</div>
           <div data-l="Last newsletter" class="small">${x.lastNews ? esc(fmtDate(x.lastNews, { year: true })) + ` <span class="faint">· ${plural(x.news, 'email')}</span>` : '<span class="faint">—</span>'}</div>
-          <div data-l="PKC profile" class="small">${ps.length ? `<span class="pkcprof">${esc(ps.map(p => p.name || 'Untitled').join(', '))}</span>` : '<span class="faint">None</span>'}</div></div>`; }).join('')}</div>`
+          <div data-l="PKC profile" class="small">${ps.length ? `<span class="pkcprof">${esc(ps.map(p => p.name || 'Untitled').join(', '))}</span>` : '<span class="faint">None</span>'}</div></div>`; }).join('')}</div>${more(L.length)}`
           : pkcEmpty(M.length)}`;
     } else {
       let L = P.filter(PF[PKC.pf] || PF.all);
       if (q) L = L.filter(p => [p.name, p.email, catName(p.categoryId)].join(' ').toLowerCase().includes(q));
       L.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true }));
+      PKC.cur = L.map(p => p.email);
       body = `<div class="pkcbar"><div class="chips">${[['all', 'All'], ['ready', 'Account + newsletter'], ['nonews', 'Not subscribed'], ['noacct', 'No account email']].map(([k, l]) => `<button class="chip ${PKC.pf === k ? 'on' : ''}" data-ppf="${k}">${l}<span class="n">${pc[k]}</span></button>`).join('')}</div></div>
         ${L.length ? `<div class="pkclist"><div class="pkchead pkcph small muted"><span>Profile</span><span>Email</span><span>Account</span><span>Newsletter</span><span>Card</span></div>
-        ${L.map(p => { const x = pm(p); return `<div class="pkcrow pkcph"><div class="pkcem"><b>${esc(p.name || 'Untitled')}</b> <span class="small faint">· ${esc(catName(p.categoryId))}</span></div>
+        ${L.slice(0, lim).map(p => { const x = pm(p); return `<div class="pkcrow pkcph"><div class="pkcem"><b>${esc(p.name || 'Untitled')}</b> <span class="small faint">· ${esc(catName(p.categoryId))}</span></div>
           <div data-l="Email" class="mono small pkcem" title="${esc(p.email || '')}">${esc(p.email || '—')}</div>
           <div data-l="Account">${pkcAcctCell(x)}</div><div data-l="Newsletter">${pkcNewsCell(x)}</div>
-          <div data-l="Card" class="small">${p.cardNumber ? cardMask(p.cardNumber) : '<span class="faint">—</span>'}</div></div>`; }).join('')}</div>`
+          <div data-l="Card" class="small">${p.cardNumber ? cardMask(p.cardNumber) : '<span class="faint">—</span>'}</div></div>`; }).join('')}</div>${more(L.length)}`
           : `<div class="empty"><div class="big">🗂️</div><b>${P.length ? 'None match' : 'No PKC profiles yet'}</b><div class="small muted" style="max-width:460px;margin:6px auto 0">A profile counts as made for Pokémon Center when its category or its name has “PKC” or “Pokémon” in it.</div></div>`}`;
     }
     pg.innerHTML = `<div class="pagehead"><h1>PKC</h1><span class="sub">Pokémon Center accounts, newsletter and profiles</span><div class="spacer"></div>
@@ -194,12 +212,13 @@ PAGES.pkc = {
       </div>
       <div class="toolbar"><input class="search" data-search id="pkcQ" placeholder="Search email, profile…  ( / )" value="${esc(PKC.q)}"></div>
       ${body}`;
-    pg.querySelectorAll('[data-pt]').forEach(b => b.onclick = () => { PKC.tab = b.dataset.pt; this.render(); });
-    pg.querySelectorAll('[data-pf]').forEach(b => b.onclick = () => { PKC.f = b.dataset.pf; this.render(); });
-    pg.querySelectorAll('[data-ppf]').forEach(b => b.onclick = () => { PKC.pf = b.dataset.ppf; this.render(); });
-    $('#pkcQ').oninput = debounce(() => { PKC.q = $('#pkcQ').value; this.render(); }, 200);
+    pg.querySelectorAll('[data-pt]').forEach(b => b.onclick = () => { PKC.tab = b.dataset.pt; PKC.lim = 0; this.render(); });
+    pg.querySelectorAll('[data-pf]').forEach(b => b.onclick = () => { PKC.f = b.dataset.pf; PKC.lim = 0; this.render(); });
+    pg.querySelectorAll('[data-ppf]').forEach(b => b.onclick = () => { PKC.pf = b.dataset.ppf; PKC.lim = 0; this.render(); });
+    if ($('#pkcMore')) $('#pkcMore').onclick = () => { PKC.lim = lim + 300; this.render(); };
+    $('#pkcQ').oninput = debounce(() => { PKC.q = $('#pkcQ').value; PKC.lim = 0; this.render(); setTimeout(() => { const i = $('#pkcQ'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }); }, 250);
     $('#pkcScan').onclick = () => pkcScan(true);
-    $('#pkcCopy').onclick = () => { const t = [...pg.querySelectorAll('.pkcrow .mono')].map(e => e.textContent).filter(v => v && v !== '—'); t.length ? copyText([...new Set(t)].join('\n'), 'Emails') : toast('No emails in this list'); };
+    $('#pkcCopy').onclick = () => { const t = PKC.cur.filter(Boolean); t.length ? copyText([...new Set(t)].join('\n'), plural(new Set(t).size, 'email')) : toast('No emails in this list'); };
     if (!state.settings.pkcScanned && !PKC.busy && !PKC.errs.length && accs.length) pkcScan(false);
   },
 };
