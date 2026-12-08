@@ -1,6 +1,6 @@
 /* Kingpin - email sync engine, auto-sync, notifications, live tracking. */
 'use strict';
-const READER_VER = 10; // 5: cancellation reasons, 6-8: pre-order payments (declined / updated, linked to the original order), 9: Menards, 10: which inbox each order came to
+const READER_VER = 11; // 11: cancellations that only say so inside the email (Costco), 5: cancellation reasons, 6-8: pre-order payments (declined / updated, linked to the original order), 9: Menards, 10: which inbox each order came to
 let syncing = false, syncTimer = null, syncNextAt = 0;
 const syncingIds = new Set(), syncProgress = {};
 const MAX_SEEN = 40000;

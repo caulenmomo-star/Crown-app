@@ -2,6 +2,11 @@
 
 Kingpin is in prerelease, so versions stay at 0.x until it’s finished.
 
+## v0.26.5 — Costco cancellations (2026-12-07)
+
+- Fixed: Costco cancellations were counted as purchases. Costco sends them with plain subjects (“Costco.com Order Notification”, “Your Costco.com Order Number …”), so Kingpin now reads the email itself — “your order has been cancelled”, “we have cancelled your order” — and marks the order cancelled. Lines like “if you need to cancel your order…” in a confirmation don’t count.
+- Kingpin re-reads your order emails once after updating, so Costco orders already counted wrong are fixed by themselves. Phone alerts no longer call these a new order either.
+
 ## v0.26.4 — PKC: Outlook forwards (2026-12-06)
 
 - PKC now picks up Pokémon Center mail forwarded from Outlook / Hotmail addresses: Outlook’s mailbox forwarding (listed under the Outlook address), and “FW:” emails from an Outlook forwarding rule — the welcome emails by their subject, newsletters by reading the forwarded text.

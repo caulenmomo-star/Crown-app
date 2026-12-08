@@ -156,6 +156,7 @@
   // Python-compatible regexes (the helper filters subjects with these too).
   const RAFFLE_PATTERNS = ["you['’]?(?:ve| have)? been (?:selected|chosen|picked)", "you['’]?re (?:selected|chosen|invited|in the drawing|a winner)", 'selected to (?:purchase|buy|shop)', '\\b(?:drawing|raffle)\\b', '\\b(?:invite|invitation|access) code\\b', '\\bnot (?:been )?selected\\b', '\\bwinner\\b', "\\byou(?:['’]?ve)? won\\b"];
   const SUBJECT_PATTERNS = ['\\border has an update\\b', 'thanks for your [a-z ]{0,20}order', '\\border (?:was |has been |is )?(?:received|placed|confirmed)\\b', '^\\s*(order\\s+)?cancel(l)?ed\\s*:', 'order\\s*(?:number|no\\.?)?\\s*#?\\s*:?\\s*\\d{6,}', '#\\s*:?\\s*\\d{9,}', '\\barriv(?:e|es|ed|ing)\\b', '\\border\\s*#\\s*:?\\s*[a-z]{0,4}-?\\d{4,}', '^\\s*(?:delayed|running late)\\s*:'];
+  SUBJECT_PATTERNS.push('\\border\\s+(?:notification|notice|update)\\b', '\\b(?:update|information|news)\\s+(?:about|on|regarding)\\s+your\\s+(?:[a-z.]+\\s+)?order\\b');   // Costco cancellations
   SUBJECT_PATTERNS.push(...RAFFLE_PATTERNS);   // raffle / drawing emails get downloaded too
   const SUBJECT_RES = SUBJECT_PATTERNS.map(p => new RegExp(p, 'i'));
   const has = (s, list) => list.some(k => s.includes(k));
@@ -175,6 +176,8 @@
     if (has(s, SHIPPED)) return 'shipped';
     if (has(s, CONFIRMED) || /thanks for your [a-z ]{0,20}order/.test(s)) return 'confirmed';
     if (/\border has an update\b/.test(s)) return 'confirmed';   // the email says what changed (bodyStatus)
+    // "Costco.com Order Notification", "An update about your order": the email itself says what happened (bodyCancelled)
+    if (/\border\s+(?:notification|notice|update)\b|\b(?:update|information|news)\s+(?:about|on|regarding)\s+your\s+(?:[a-z.]+\s+)?order\b|\bimportant (?:information|update)\b.*\border\b/.test(s) && !PROMO.test(s)) return 'confirmed';
     if (/\border\s*#\s*:?\s*[a-z]{0,4}-?\d{4,}/.test(s) || /order\s*(?:number|no\.?)?\s*#?\s*:?\s*\d{6,}/.test(s) || /#\s*:?\s*\d{9,}/.test(s) || /\border (?:was |has been |is )?(?:received|placed|confirmed)\b/.test(s)) return 'confirmed';
     return null;
   }
@@ -676,6 +679,20 @@
     return '';
   }
   // "Your order status has been updated to: ON THE WAY" (Menards and others that say it in the email, not the subject)
+  // The email says the order was cancelled (Costco sends cancellations as "Costco.com Order Notification" / an
+  // "order number …" subject). Only plain statements count - not "if you need to cancel…", "can no longer be cancelled".
+  const BODY_CANCEL = /\b(?:your|this|the)\s+(?:[a-z.]+\.com\s+|online\s+|entire\s+)?order(?:\s+(?:number|no\.?|#)?\s*:?\s*#?[a-z0-9-]*\d[a-z0-9-]*)?(?:\s*,)?\s+(?:has|had|have|was)\s+(?:now\s+)?(?:been\s+)?(?:successfully\s+|automatically\s+)?cancel+ed\b|\bwe(?:'ve|\s+have|\s+had\s+to|\s+have\s+had\s+to)?\s+(?:been\s+unable\s+to\s+[a-z ]{3,40}?\s+and\s+(?:have\s+)?)?cancel+ed\s+(?:your|this|the)\s+(?:entire\s+)?order\b|\b(?:had|have)\s+to\s+cancel\s+(?:your|this|the)\s+(?:entire\s+)?order\b|\border\s+status\s*:?\s*cancel+ed\b|\bcancel+ation\s+(?:confirmation|notice|notification)\b|\bstatus\s*:\s*cancel+ed\b/i;
+  function bodyCancelled(text) {
+    const t = String(text || '').slice(0, 4000).replace(/[\u2018\u2019]/g, "'");
+    const re = new RegExp(BODY_CANCEL.source, 'gi'); let m;
+    while ((m = re.exec(t))) {
+      const a = Math.max(t.lastIndexOf('.', m.index), t.lastIndexOf('\n', m.index), t.lastIndexOf('!', m.index), t.lastIndexOf('?', m.index));
+      const sent = t.slice(a + 1, m.index + m[0].length + 60).toLowerCase();
+      if (/\b(if|unless|may|might|will|would|can|cannot|can't|could|should|before|how to|want to|wish to|need to|able to|request(?:ed)? to|option to|no longer)\b/.test(sent.slice(0, sent.indexOf(m[0].toLowerCase()) + 1)) || /no longer be|can(?:not|'t) be cancel/.test(sent)) continue;
+      return true;
+    }
+    return false;
+  }
   function bodyStatus(text) {
     const m = String(text || '').match(/\b(?:order\s+)?status\s+(?:has\s+been\s+|was\s+)?(?:updated|changed)\s+to\s*:?\s*([A-Za-z][A-Za-z \-]{2,40})/i);
     if (!m) return '';
@@ -726,6 +743,9 @@
     const text = sources.join('\n');
     // the email itself says the new status ("…updated to: ON THE WAY")
     if (/\border has an update\b/i.test(subject) || /\bstatus\b/i.test(subject)) { const bs = first(bodyStatus); if (bs) status = bs; }
+    // a confirmed-looking subject whose email says the order was cancelled (Costco)
+    if (status === 'confirmed' && !/\b(thank|thanks|received|placed|confirm(?:ed|ation)?|we got)\b/i.test(subject) && sources.some(bodyCancelled)) status = 'cancelled';
+    else if (status === 'confirmed' && sources.some(s => bodyCancelled(s) && /\b(?:your|this|the)\s+(?:[a-z.]+\.com\s+)?order(?:\s+(?:number|no\.?|#)?\s*:?\s*#?\d[\w-]*)?\s+(?:has|was)\s+(?:been\s+)?cancel+ed\b|\bwe(?:'ve| have)?\s+cancel+ed\s+your\s+order\b/i.test(s.slice(0, 1500)))) status = 'cancelled';
     let items = H ? extractItems(cutRecs(H), imgs) : [];
     if (H) { const sk = extractSkuItems(H, imgs); if (sk.length && (!items.length || sk.length >= items.length)) items = sk; }
     if (P) { const alt = extractItems(cutRecs(P), []); if (alt.length > items.length) items = alt; }
@@ -877,7 +897,7 @@
     return { state, store, product, deadline, link, code, sentAt: sent, subject: subject.slice(0, 200), to: (m.to || [])[0] || '', messageId: m.messageId || '' };
   }
   const raffleSubject = s => RAFFLE_WON.test(String(s || '')) || RAFFLE_ENTERED.test(String(s || '')) || RAFFLE_LOST.test(String(s || '')) || RAFFLE_WORDS.test(String(s || ''));
-  const API = { raffleInfo, raffleDeadline, raffleSubject, extractPayDeadline, paymentEvent, extractReleaseDate, isPreorderMail, cancelReason, detectStoreFull, isShopifySubject, shopName, extractEtaEnd, houseSig, sameHouse, cleanStreet, dl, extractPayment, extractDeliveredOn, extractShortRecipient, cleanPlain, settlePrices, extractSubtotal, productImage, STORES, storeInfo, SUBJECT_KEYWORDS, SUBJECT_PATTERNS, classifyStatus, htmlToText, decodeEntities, detectStore, extractOrderNumber, normOrderNo, extractTotal, extractItems, extractAddress, parseAddress, extractName, extractEta, detectCarrier, trackingUrl, extractTracking, extractLast4, normStreet, normUnit, splitUnit, senderKey, isNonStoreSender, looksLikeOrderMail, zip5, houseKey, unitKey, parseOrderEmail, isoFrom };
+  const API = { bodyCancelled, raffleInfo, raffleDeadline, raffleSubject, extractPayDeadline, paymentEvent, extractReleaseDate, isPreorderMail, cancelReason, detectStoreFull, isShopifySubject, shopName, extractEtaEnd, houseSig, sameHouse, cleanStreet, dl, extractPayment, extractDeliveredOn, extractShortRecipient, cleanPlain, settlePrices, extractSubtotal, productImage, STORES, storeInfo, SUBJECT_KEYWORDS, SUBJECT_PATTERNS, classifyStatus, htmlToText, decodeEntities, detectStore, extractOrderNumber, normOrderNo, extractTotal, extractItems, extractAddress, parseAddress, extractName, extractEta, detectCarrier, trackingUrl, extractTracking, extractLast4, normStreet, normUnit, splitUnit, senderKey, isNonStoreSender, looksLikeOrderMail, zip5, houseKey, unitKey, parseOrderEmail, isoFrom };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   root.Parser = API;
 })(typeof window !== 'undefined' ? window : globalThis);

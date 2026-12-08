@@ -39,7 +39,7 @@ from email.header import decode_header, make_header
 from email.utils import getaddresses, parsedate_to_datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "0.26.4"  # prerelease - stays 0.x until Kingpin is finished
+VERSION = "0.26.5"  # prerelease - stays 0.x until Kingpin is finished
 HOST = "127.0.0.1"
 BASE_PORT = int(os.environ.get("CROWN_PORT", "8787"))
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -4526,6 +4526,20 @@ def bg_raffle(subject, text):
     return ""
 
 
+BG_BODY_CANCEL = re.compile(r"\b(?:your|this|the)\s+(?:[a-z.]+\.com\s+|online\s+|entire\s+)?order(?:\s+(?:number|no\.?|#)?\s*:?\s*#?[a-z0-9-]*\d[a-z0-9-]*)?,?\s+(?:has|had|have|was)\s+(?:now\s+)?(?:been\s+)?(?:successfully\s+|automatically\s+)?cancel+ed\b|\bwe(?:'ve|\s+have|\s+had\s+to)?\s+cancel+ed\s+(?:your|this|the)\s+(?:entire\s+)?order\b|\b(?:had|have)\s+to\s+cancel\s+(?:your|this|the)\s+order\b|\border\s+status\s*:?\s*cancel+ed\b|\bcancel+ation\s+(?:confirmation|notice|notification)\b", re.I)
+
+
+def bg_body_cancelled(text):
+    t = (text or "")[:4000].replace("\u2019", "'")
+    for m in BG_BODY_CANCEL.finditer(t):
+        a = max(t.rfind(".", 0, m.start()), t.rfind("\n", 0, m.start()), t.rfind("!", 0, m.start()), t.rfind("?", 0, m.start()))
+        lead = t[a + 1:m.start() + 1].lower()
+        if re.search(r"\b(if|unless|may|might|will|would|can|cannot|could|should|before|how to|want to|wish to|need to|able to|no longer)\b", lead):
+            continue
+        return True
+    return False
+
+
 def bg_raffle_when(text):
     m = BG_RAFFLE_WHEN.search(text or "")
     if not m:
@@ -4548,7 +4562,7 @@ def bg_classify(subject, text):
         return "ofd"
     if re.search(r"shipped|on (its|the) way|has shipped|is coming|tracking|ships? soon|about to ship", s):
         return "shipped"
-    if re.search(r"order (confirm|received|placed)|thanks for (your )?([a-z]+ ){0,2}(order|shopping)|we got your order|order #|your order", s):
+    if re.search(r"order (confirm|received|placed)|thanks for (your )?([a-z]+ ){0,2}(order|shopping)|we got your order|order #|your (\S+ )?order|order (notification|notice|update)|order number", s):
         return "order"
     if re.search(r"out for delivery", t):
         return "ofd"
@@ -4663,6 +4677,10 @@ def bg_run_user(uid, b, st, budget_end):
                             # Walmart pads emails with &nbsp; and invisible spacers - squeeze them out so "Order #…" reads
                             text = re.sub(r"[ \t\u00a0]+", " ", re.sub(r"[\u200b-\u200d\u2060\ufeff\u034f\u00ad]", "", text))
                             text = re.sub(r"\s*\n\s*", "\n", text)
+                    if kind == "order" and bg_body_cancelled(text):
+                        kind = "cancelled"   # Costco: "Costco.com Order Notification" that says the order was cancelled
+                    elif kind == "order" and re.search(r"(?i)order (notification|notice|update)|(update|information|news) (about|on|regarding) your", subj):
+                        continue             # a general update, not a new order
                     if kind == "raffle":
                         if bg_raffle(subj, text) != "won":
                             continue

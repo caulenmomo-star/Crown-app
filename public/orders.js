@@ -355,6 +355,7 @@ function applyEmail(r, accountLabel, opts) {
   const seenBefore = !!r.messageId && o.messageIds.includes(r.messageId);
   if (seenBefore && !opts.reapply) return { order: o, created: false, changed: false };
   const before = o.status, beforeEta = o.eta;
+  if (seenBefore) { const e0 = o.emails.find(e => e.messageId === r.messageId); if (e0) e0.status = r.status; }   // read again with a better reader
   if (!seenBefore) {
     if (r.messageId) o.messageIds.push(r.messageId);
     o.emails.push({ messageId: r.messageId, subject: r.subject, date: r.date, status: r.status, from: r.from, inbox: accountLabel || '' });

@@ -1,6 +1,6 @@
 /* Kingpin - core: state, encryption, storage, server API, navigation, undo, shared helpers. */
 'use strict';
-const VERSION = '0.26.4'; // prerelease: stays 0.x until Kingpin is finished (see changelog.js)
+const VERSION = '0.26.5'; // prerelease: stays 0.x until Kingpin is finished (see changelog.js)
 const $ = (s, el) => (el || document).querySelector(s);
 // A filled-in profile form coming back (crowntools…/#kpform=…): take it out of the address before navigation sees it
 let KP_FORM_REPLY = '';
