@@ -2,6 +2,12 @@
 
 Kingpin is in prerelease, so versions stay at 0.x until it’s finished.
 
+## v0.27.0 — A copy on your computer for when Kingpin Online is down (2026-12-09)
+
+- Mac / Windows app: it now keeps a copy of your Kingpin Online data on this computer too (Settings → This computer → “Keep a copy on this computer too”, on by default), updated every minute and when you close it.
+- If Kingpin Online is ever down, the app opens that copy instead — unlock it with your account password and keep working. When Kingpin Online is back, what you changed is added to your account (edits too, not just new things) and the copy is refreshed. You can also open it by hand: Help → Open this computer’s copy.
+- Needs the new Mac / Windows download once.
+
 ## v0.26.7 — Much lighter on Kingpin Online (2026-12-09)
 
 - Kingpin Online uploads far less: changes go up together at most once every 15 seconds (right away when you leave the app), and nothing is sent when nothing changed.

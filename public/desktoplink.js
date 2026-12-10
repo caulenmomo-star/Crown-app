@@ -116,6 +116,8 @@ function desktopLinkCardHtml() {
     <button class="primary" id="kdGetNew" style="margin-top:10px">Get the new download</button></div>`;
   if (!KD) return '';
   if (KD.mode === 'online') return `<div class="card"><h3>This computer</h3><div class="small muted">This app is using your <b>Kingpin Online</b> account, so it stays in sync with your phone and anyone else signed in to it.</div>
+    ${KD.mirror ? `<label class="check" style="margin-top:10px"><input type="checkbox" id="kdMirrorOn" ${KD.mirrorOn ? 'checked' : ''}> Keep a copy on this computer too</label>
+    <div class="small faint" style="margin-top:2px">${KD.mirrorOn ? `If Kingpin Online is ever down, this app opens that copy instead (unlock it with this account’s password), and what you change there is added back when it’s up again.${KD.mirrorAt ? ' Last updated ' + esc(new Date(KD.mirrorAt).toLocaleString()) + '.' : ''}` : 'Off: if Kingpin Online is down, this app can’t open your data.'}</div>` : ''}
     ${KD.hasLocal ? `<div class="hstack" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button class="sm" id="kdImport">${kdImported ? 'Add this computer’s data again' : 'Add this computer’s data to my account'}</button></div>` : ''}
     <div class="hstack" style="margin-top:10px"><button class="ghost sm" id="kdLocal">Use only this computer instead…</button></div></div>`;
   return `<div class="card"><h3>Kingpin Online</h3><div class="small muted">Right now this app keeps its data on this computer only. Link it to your Kingpin Online account and everything stays in sync between this computer, your phone and anyone you share the account with. Your data here is added to the account (nothing is deleted).</div>
@@ -124,7 +126,8 @@ function desktopLinkCardHtml() {
 function wireDesktopLink() {
   const gn = document.getElementById('kdGetNew'); if (gn) gn.onclick = () => window.open(DL_PAGE, '_blank');
   if (!KD) return;
-  const on = document.getElementById('kdOnline'), loc = document.getElementById('kdLocal'), imp = document.getElementById('kdImport');
+  const on = document.getElementById('kdOnline'), loc = document.getElementById('kdLocal'), imp = document.getElementById('kdImport'), mo = document.getElementById('kdMirrorOn');
+  if (mo) mo.onchange = async () => { KD.setMirror(mo.checked); KD.mirrorOn = mo.checked; if (mo.checked) { kdMirrorJSON = ''; await kdMirrorNow(); } PAGES.settings.render(); };
   if (on) on.onclick = async () => {
     if (!await ask('Link this computer to Kingpin Online?\n\nKingpin will open your online account here (sign in, or create one). Then it offers to add the data from this computer to it.', { ok: 'Link it' })) return;
     try { if (cryptoKey && (pendingSave || saving)) await saveNow({ force: true }); } catch (_) { }
@@ -138,6 +141,7 @@ function wireDesktopLink() {
 }
 // right after signing in online on the Mac/Windows app the first time: offer to bring this computer's data in
 async function desktopOfferImport() {
+  if (KD && KD.mode === 'online' && CLOUD && cryptoKey) { if (KD.pending) await kdFoldLocal(); else if (KD.mirror) kdMirrorNow(); }
   if (OLD_DESKTOP()) {   // once per computer: point the old app at the new download
     let told = false; try { told = localStorage.getItem('crown.linkTip') === '1'; localStorage.setItem('crown.linkTip', '1'); } catch (_) { told = true; }
     if (!told) toast('New: link this computer to Kingpin Online so it stays in sync with your phone', { action: 'How', onAction: () => go('settings'), ms: 15000 });
@@ -150,3 +154,48 @@ async function desktopOfferImport() {
   if (!blob || !validBlob(blob)) { kdMarkImported(); return; }
   try { await importFlow(blob, 'desktop'); } catch (e) { toast(e.message || 'Couldn’t add this computer’s data'); }
 }
+
+/* ---------- a copy on this computer while using Kingpin Online (the Mac/Windows app) ---------- */
+// Kept up to date (at most once a minute, and when the window closes), encrypted with the account password. If Kingpin
+// Online is down, the app opens this copy instead; changes made there are folded back in when it's online again.
+let kdMirrorJSON = '', kdMirrorBusy = false;
+async function kdMirrorNow() {
+  if (!KD || !KD.mirror || KD.mode !== 'online' || !KD.mirrorOn || !CLOUD || !cryptoKey || !salt || kdMirrorBusy || kdMirrorWait) return false;
+  if (KD.hasLocal && !kdImported && !KD.mirrorAt) return false;   // this computer's own data hasn't been offered to the account yet
+  const json = JSON.stringify(state); if (json === kdMirrorJSON) return true;
+  kdMirrorBusy = true;
+  try { const blob = await encryptJSON(cryptoKey, salt, json); if (await KD.mirror(blob)) { kdMirrorJSON = json; KD.mirrorAt = Date.now(); return true; } } catch (_) { }
+  finally { kdMirrorBusy = false; }
+  return false;
+}
+let kdMirrorWait = !!(KD && KD.pending);   // offline changes are added first (kdFoldLocal), then mirroring starts
+setInterval(() => { kdMirrorNow(); }, 60000);
+// back online after working in the computer copy: add what changed there to the account (a proper merge, not just new records)
+async function kdFoldLocal() {
+  if (!KD || KD.mode !== 'online' || !KD.pending || !cryptoKey || kdFoldLocal.done) return;
+  kdFoldLocal.done = true;
+  try {
+    const [base, local] = await Promise.all([KD.readBase(), KD.readLocal()]);
+    let b = null, l = null;
+    try { b = await decryptWithKey(base, cryptoKey); l = await decryptWithKey(local, cryptoKey); } catch (_) { }
+    if (b && l) {
+      snapshot('add changes made on this computer while Kingpin Online was down');
+      state = migrate(mergeStates(b, l, JSON.parse(JSON.stringify(state)))); if (typeof dedupeAfterMerge === 'function') dedupeAfterMerge();
+      save(); await saveNow({ force: true }); refresh();
+      toast('Added the changes you made on this computer while Kingpin Online was down', { undo: true, ms: 10000 });
+    } else if (local && validBlob(local)) {
+      await importFlow(local, 'desktop');   // a different password there: add its new records
+    }
+    KD.mergedLocal(); KD.pending = false;
+  } catch (e) { toast(e.message || 'Couldn’t add this computer’s changes'); }
+  kdMirrorWait = false; kdMirrorJSON = ''; kdMirrorNow();
+}
+// in the computer copy because Kingpin Online was down: say so, and offer to go back
+function kdFallbackBanner() {
+  const el = document.getElementById('kdFallback'); if (!el) return;
+  if (!KD || !KD.fallback) { el.hidden = true; return; }
+  el.hidden = false;
+  el.innerHTML = `<b>Kingpin Online can’t be reached</b>, so this is the copy saved on this computer${KD.mirrorAt ? ' (up to date as of ' + esc(new Date(KD.mirrorAt).toLocaleString()) + ')' : ''}. What you change here is added to your account when it’s back. <button class="sm" id="kdRetry" style="margin-left:6px">Try Kingpin Online again</button>`;
+  document.getElementById('kdRetry').onclick = async () => { try { if (cryptoKey && (pendingSave || saving)) await saveNow({ force: true }); } catch (_) { } KD.retryOnline(); };
+}
+if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', kdFallbackBanner);

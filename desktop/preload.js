@@ -10,5 +10,11 @@ if (info) {
     readLocal: () => ipcRenderer.invoke('kd:readLocal'),
     setImported: v => ipcRenderer.send('kd:imported', !!v),
     setMode: m => ipcRenderer.send('kd:mode', m),
+    fallback: !!info.fallback, mirrorOn: !!info.mirror, mirrorAt: info.mirrorAt || 0, pending: !!info.pending,
+    mirror: blob => ipcRenderer.invoke('kd:mirror', blob),
+    readBase: () => ipcRenderer.invoke('kd:readBase'),
+    mergedLocal: () => ipcRenderer.send('kd:mergedLocal'),
+    setMirror: on => ipcRenderer.send('kd:mirrorPref', !!on),
+    retryOnline: () => ipcRenderer.send('kd:retryOnline'),
   });
 }

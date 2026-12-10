@@ -26,8 +26,37 @@ const SMOKE = process.env.KINGPIN_SMOKE || '';
 const dataDir = () => process.env.CROWN_DATA || (process.platform === 'darwin' ? path.join(app.getPath('home'), 'Library', 'Application Support', 'Crown') : process.platform === 'win32' ? path.join(process.env.APPDATA || app.getPath('appData'), 'Crown') : path.join(process.env.XDG_DATA_HOME || path.join(app.getPath('home'), '.local', 'share'), 'Crown'));
 const localVault = () => path.join(dataDir(), 'vault.json');
 function hasLocal() { try { const b = JSON.parse(fs.readFileSync(localVault(), 'utf8')); return !!(b && !b.erased && b.ct); } catch (_) { return false; } }
+// The copy on this computer, kept up to date while you use Kingpin Online (encrypted with your account password).
+// If Kingpin Online can't be reached, this app opens that copy instead; what you change there is added to your
+// account when it's back. mirror-base.json = the copy as it was last written from online (what the changes are compared to).
+const mirrorBase = () => path.join(dataDir(), 'mirror-base.json');
+let FALLBACK = false;
+function writeAtomic(file, text) { fs.mkdirSync(path.dirname(file), { recursive: true }); const tmp = file + '.tmp'; fs.writeFileSync(tmp, text); fs.renameSync(tmp, file); }
+function readJSON(file) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { return null; } }
+function localPending() {   // changes made in the computer copy since it was last written from online
+  const b = readJSON(mirrorBase()), v = readJSON(localVault());
+  return !!(b && v && v.ct && (b.ct !== v.ct || b.iv !== v.iv));
+}
 const fromApp = e => { try { const u = (e.senderFrame && e.senderFrame.url) || e.sender.getURL(); return !!appUrl && u.startsWith(appUrl); } catch (_) { return false; } };
-ipcMain.on('kd:info', e => { e.returnValue = fromApp(e) ? { mode: conf.mode, hasLocal: hasLocal(), imported: !!conf.imported, platform: process.platform } : null; });
+ipcMain.on('kd:info', e => { e.returnValue = fromApp(e) ? { mode: FALLBACK ? 'local' : conf.mode, fallback: FALLBACK, hasLocal: hasLocal(), imported: !!conf.imported, platform: process.platform, mirror: conf.mirror !== false, mirrorAt: conf.mirrorAt || 0, pending: conf.mode === 'online' && !FALLBACK && localPending() } : null; });
+ipcMain.handle('kd:mirror', (e, blob) => {
+  if (!fromApp(e) || conf.mode !== 'online' || FALLBACK || conf.mirror === false || !blob || !blob.ct || !blob.salt) return false;
+  if (localPending()) return false;   // changes made offline are waiting to be added first
+  try {
+    if (!conf.mirrorAt && hasLocal()) {   // the first time: keep what this computer had before
+      const bk = path.join(dataDir(), 'backups'); fs.mkdirSync(bk, { recursive: true });
+      fs.copyFileSync(localVault(), path.join(bk, 'before-online-copy-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json'));
+    }
+    const text = JSON.stringify(blob);
+    writeAtomic(localVault(), text); writeAtomic(mirrorBase(), text);
+    conf.mirrorAt = Date.now(); writeConf(conf);
+    return true;
+  } catch (err) { return false; }
+});
+ipcMain.handle('kd:readBase', e => fromApp(e) ? readJSON(mirrorBase()) : null);
+ipcMain.on('kd:mergedLocal', e => { if (!fromApp(e)) return; try { fs.unlinkSync(mirrorBase()); } catch (_) { } });   // the page mirrors again right after
+ipcMain.on('kd:mirrorPref', (e, on) => { if (!fromApp(e)) return; conf.mirror = !!on; writeConf(conf); });
+ipcMain.on('kd:retryOnline', e => { if (!fromApp(e)) return; app.relaunch(); quitting = true; app.quit(); });
 ipcMain.handle('kd:readLocal', e => { if (!fromApp(e)) return null; try { return JSON.parse(fs.readFileSync(localVault(), 'utf8')); } catch (_) { return null; } });
 ipcMain.on('kd:imported', (e, v) => { if (!fromApp(e)) return; conf.imported = !!v; writeConf(conf); });
 ipcMain.on('kd:mode', (e, m) => { if (fromApp(e) && (m === 'online' || m === 'local')) switchMode(m); });
@@ -104,18 +133,50 @@ function makeWindow() {
     e.preventDefault();
     const w = win, finish = () => { if (w.isDestroyed()) return; w.__saved = true; w.close(); };
     const t = setTimeout(finish, 5000);
-    w.webContents.executeJavaScript("(async () => { try { if (typeof cryptoKey !== 'undefined' && cryptoKey && (pendingSave || saving)) await saveNow({ force: true }); } catch (e) {} return true; })()")
+    w.webContents.executeJavaScript("(async () => { try { if (typeof cryptoKey !== 'undefined' && cryptoKey && (pendingSave || saving)) await saveNow({ force: true }); } catch (e) {} try { if (typeof kdMirrorNow === 'function') await kdMirrorNow(); } catch (e) {} return true; })()")
       .catch(() => { }).then(() => { clearTimeout(t); finish(); });
   });
-  // Kingpin Online can't be reached (no internet): try again, or open this computer's copy
+  // Kingpin Online can't be reached (no internet, or the site is down): try again, or open this computer's copy
   win.webContents.on('did-fail-load', (e, code, desc, url, main) => {
-    if (!main || code === -3 || conf.mode !== 'online' || !win || win.isDestroyed()) return;
-    dialog.showMessageBox(win, { type: 'warning', message: 'Can’t reach Kingpin Online', detail: `Check your internet connection. (${desc})\n\nYou can also open the copy of Kingpin stored on this computer — changes made there don’t sync.`, buttons: ['Try again', 'Use this computer’s copy', 'Quit'], defaultId: 0, cancelId: 0 })
-      .then(r => { if (r.response === 0) win.loadURL(appUrl); else if (r.response === 1) switchMode('local'); else app.quit(); });
+    if (!main || code === -3 || conf.mode !== 'online' || FALLBACK || !win || win.isDestroyed()) return;
+    onlineDown(desc);
+  });
+  win.webContents.on('did-navigate', (e, url, code) => {
+    if (conf.mode === 'online' && !FALLBACK && url.startsWith(ONLINE) && code >= 400) onlineDown('the site answered ' + code);
   });
   // a quit (or a switch between online / this computer) waits for the save above, then carries on
-  win.on('closed', () => { win = null; if (quitting) app.quit(); });
+  const me = win;
+  win.on('closed', () => { if (win === me) win = null; if (quitting) app.quit(); });
   return win;
+}
+function onlineReachable() {
+  return new Promise(ok => {
+    const req = require('https').get(ONLINE + 'api/ping', { timeout: 8000, headers: { 'X-Crown': '1' } }, r => { let b = ''; r.on('data', d => b += d); r.on('end', () => { try { ok(r.statusCode === 200 && JSON.parse(b).ok === true); } catch (_) { ok(false); } }); });
+    req.on('error', () => ok(false)); req.on('timeout', () => { req.destroy(); ok(false); });
+  });
+}
+let downAsked = false;
+async function onlineDown(why) {
+  if (downAsked || FALLBACK) return; downAsked = true;
+  const has = hasLocal(), when = conf.mirrorAt ? new Date(conf.mirrorAt).toLocaleString() : '';
+  const opts = { type: 'warning', message: 'Kingpin Online can’t be reached',
+    detail: `(${why || 'no answer'})\n\n` + (has ? `You can keep working in the copy saved on this computer${when ? ' (up to date as of ' + when + ')' : ''}. Unlock it with your Kingpin Online password. Anything you change there is added to your account when Kingpin Online is back.` : 'There’s no copy on this computer yet.'),
+    buttons: has ? ['Use this computer’s copy', 'Try again', 'Quit'] : ['Try again', 'Quit'], defaultId: 0, cancelId: has ? 1 : 0 };
+  const r = await (win && !win.isDestroyed() ? dialog.showMessageBox(win, opts) : dialog.showMessageBox(opts));
+  downAsked = false;
+  const pick = has ? ['local', 'retry', 'quit'][r.response] : ['retry', 'quit'][r.response];
+  if (pick === 'local') return startFallback();
+  if (pick === 'retry') { if (await onlineReachable()) { if (!win || win.isDestroyed()) makeWindow(); win.loadURL(appUrl); } else onlineDown('still no answer'); return; }
+  app.quit();
+}
+async function startFallback() {
+  FALLBACK = true; try { menu(); } catch (_) { }
+  try {
+    appUrl = await startEngine();
+    if (!await waitReady(appUrl)) throw new Error('Kingpin’s engine didn’t answer.\n\n' + log.slice(-1500));
+    if (win && !win.isDestroyed()) { win.__saved = true; win.destroy(); }
+    makeWindow(); await win.loadURL(appUrl);
+  } catch (e) { dialog.showErrorBox('Kingpin couldn’t start', String(e && e.message || e)); app.quit(); }
 }
 async function boot() {
   if (!conf && SMOKE) conf = { mode: SMOKE };
@@ -131,6 +192,7 @@ async function boot() {
   menu();
   if (conf.mode === 'online') {
     appUrl = ONLINE;
+    if (!SMOKE && !await onlineReachable()) return onlineDown('no answer from Kingpin Online');
     if (!win || win.isDestroyed()) makeWindow();
     win.loadURL(appUrl).catch(() => { }); // a failed load is handled by did-fail-load
     return;
@@ -161,7 +223,7 @@ function menu() {
         const online = conf.mode === 'online';
         const r = await dialog.showMessageBox(win || undefined, { type: 'question', message: online ? 'Use only this computer’s data?' : 'Link to your Kingpin Online account?', detail: online ? 'Kingpin goes back to the data stored on this computer. It won’t see changes made online or on your phone until you link it again.' : 'Kingpin opens your online account (sign in, or create one) and offers to add this computer’s data to it. Nothing is deleted.', buttons: [online ? 'Use this computer only' : 'Link it', 'Cancel'], defaultId: 0, cancelId: 1 });
         if (r.response === 0) switchMode(online ? 'local' : 'online');
-      } }, { label: 'Show my data folder', click: () => shell.openPath(process.platform === 'darwin' ? path.join(app.getPath('home'), 'Library', 'Application Support', 'Crown') : path.join(app.getPath('appData'), 'Crown')) }] },
+      } }, ...(conf && conf.mode === 'online' && !FALLBACK ? [{ label: 'Open this computer’s copy (offline)', click: async () => { if (!hasLocal()) { dialog.showMessageBox({ message: 'There’s no copy on this computer yet. Open Kingpin Online once and it’s made.' }).catch(() => { }); return; } try { if (win) await win.webContents.executeJavaScript("(async () => { try { if (typeof cryptoKey !== 'undefined' && cryptoKey && (pendingSave || saving)) await saveNow({ force: true }); if (typeof kdMirrorNow === 'function') await kdMirrorNow(); } catch (e) {} return true; })()"); } catch (_) { } startFallback(); } }] : []), { label: 'Show my data folder', click: () => shell.openPath(process.platform === 'darwin' ? path.join(app.getPath('home'), 'Library', 'Application Support', 'Crown') : path.join(app.getPath('appData'), 'Crown')) }] },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(tmpl));
 }

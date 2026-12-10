@@ -1,6 +1,11 @@
 /* Kingpin - release notes. Kingpin is in prerelease, so versions stay at 0.x until it's finished. */
 'use strict';
 const CHANGELOG = [
+  { v: '0.27.0', date: '2026-12-09', title: 'A copy on your computer for when Kingpin Online is down', items: [
+    'Mac / Windows app: it now keeps a copy of your Kingpin Online data on this computer too (Settings → This computer → “Keep a copy on this computer too”, on by default), updated every minute and when you close it.',
+    'If Kingpin Online is ever down, the app opens that copy instead — unlock it with your account password and keep working. When Kingpin Online is back, what you changed is added to your account (edits too, not just new things) and the copy is refreshed. You can also open it by hand: Help → Open this computer’s copy.',
+    'Needs the new Mac / Windows download once.',
+  ] },
   { v: '0.26.7', date: '2026-12-09', title: 'Much lighter on Kingpin Online', items: [
     'Kingpin Online uploads far less: changes go up together at most once every 15 seconds (right away when you leave the app), and nothing is sent when nothing changed.',
     'PKC checks only ask your inbox for new emails (not the whole list) and run at most every 30 minutes after a sync; it opens far fewer forwarded emails.',
