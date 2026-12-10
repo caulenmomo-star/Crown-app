@@ -2,6 +2,12 @@
 
 Kingpin is in prerelease, so versions stay at 0.x until it’s finished.
 
+## v0.27.1 — Refract + teach Kingpin any bot (2026-12-09)
+
+- Refract: export profiles in Refract’s exact format, and Import recognizes Refract files.
+- Teach Kingpin any bot: Export → “Another bot…”. Paste (or load) one of the bot’s own exported files — JSON or CSV — and Kingpin works out which value is which and how the bot writes it (state as UT or Utah, phone with dashes, expiry as 12/31, yes/no switches…). Check the matches, name it, save. It’s then in Export and Import like the built-in bots, on all your devices.
+- Only the layout is saved — never the sample file’s cards, names or addresses.
+
 ## v0.27.0 — A copy on your computer for when Kingpin Online is down (2026-12-09)
 
 - Mac / Windows app: it now keeps a copy of your Kingpin Online data on this computer too (Settings → This computer → “Keep a copy on this computer too”, on by default), updated every minute and when you close it.

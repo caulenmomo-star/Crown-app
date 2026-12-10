@@ -1,4 +1,4 @@
-/* Kingpin - profile files for checkout bots: Valor, Hayha, Stellar, Shikari, AYCD and Banana ACO.
+/* Kingpin - profile files for checkout bots: Valor, Hayha, Stellar, Shikari, AYCD, Refract and Banana ACO (plus any bot taught in customfmt.js).
    Each format can read a bot's export into Kingpin profiles and write profiles back out in that bot's exact layout. */
 'use strict';
 const BotFormats = (() => {
@@ -132,6 +132,25 @@ const BotFormats = (() => {
       }), null, 2),
     },
     {
+      // Refract: an array of { name, email, oneTimeUse, shipping{…province, postalCode}, billing{sameAsShipping…}, payment{name, num, month, year, cvv} }
+      id: 'refract', name: 'Refract', ext: '.refract.json', color: '#2dd4bf', ink: '#04201c', mark: 'R',
+      detect: j => Array.isArray(j) && j.some(v => v && v.payment && 'num' in v.payment && v.shipping && ('province' in v.shipping || 'postalCode' in v.shipping)),
+      read: j => j.filter(v => v && v.payment).map(v => {
+        const p = blank(), s = v.shipping || {}, b = v.billing || {}, c = v.payment || {};
+        Object.assign(p, { name: v.name, email: v.email, phone: s.phone || b.phone, oneCheckout: !!v.oneTimeUse, sameBilling: b.sameAsShipping !== false,
+          shipFirst: s.firstName, shipLast: s.lastName, shipAddr1: s.address1, shipAddr2: s.address2, shipCity: s.city, shipState: s.province, shipZip: s.postalCode, shipCountry: s.country,
+          billFirst: b.firstName, billLast: b.lastName, billAddr1: b.address1, billAddr2: b.address2, billCity: b.city, billState: b.province, billZip: b.postalCode, billCountry: b.country,
+          cardName: c.name, cardNumber: c.num, cardExpMonth: c.month, cardExpYear: c.year, cardCvv: c.cvv });
+        return finish(p);
+      }),
+      write: list => { const now = Date.now(); return JSON.stringify(list.map(view).map(v => {
+        const a = x => ({ firstName: x.first, lastName: x.last, address1: x.a1, address2: x.a2, city: x.city, province: full(x.state), postalCode: x.zip, country: cname(x.country), phone: v.phone });
+        return { id: 'prf-' + uuid(), createdAt: now, updatedAt: now, name: v.name, email: v.email, oneTimeUse: v.one, shipping: a(v.ship),
+          billing: v.same ? { sameAsShipping: true, firstName: '', lastName: '', address1: '', address2: '', city: '', province: null, postalCode: '', country: null, phone: '' } : Object.assign({ sameAsShipping: false }, a(v.bill)),
+          payment: { name: v.card.name, num: v.card.num, year: v.card.yyyy, month: v.card.mm, cvv: v.card.cvv } };
+      })); },
+    },
+    {
       // Banana ACO's profile sheet: one row per profile, full state and country names, TRUE/FALSE switches
       id: 'banana', name: 'Banana ACO', ext: '.banana.csv', color: '#ffd43b', ink: '#3a2a00', mark: 'B', csv: true,
       HEAD: ['Email Address', 'Profile Name', 'Only One Checkout', 'Name on Card', 'Card Type', 'Card Number', 'Expiration Month', 'Expiration Year', 'CVV', 'Same Billing/Shipping', 'Shipping Name', 'Shipping Phone', 'Shipping Address', 'Shipping Address 2', 'Shipping Address 3', 'Shipping Post Code', 'Shipping City', 'Shipping State', 'Shipping Country', 'Billing Name', 'Billing Phone', 'Billing Address', 'Billing Address 2', 'Billing Address 3', 'Billing Post Code', 'Billing City', 'Billing State', 'Billing Country', 'Size (Optional)'],
@@ -169,6 +188,6 @@ const BotFormats = (() => {
     for (const f of FORMATS) if (f.detectCsv && f.detectCsv(head)) return { format: f, profiles: f.readRows(head, rows.slice(1)) };
     return null;
   }
-  return { FORMATS, byId, read, view, brand, full, code };
+  return { FORMATS, byId, read, view, brand, full, code, ccode };
 })();
 if (typeof module !== 'undefined') module.exports = BotFormats;

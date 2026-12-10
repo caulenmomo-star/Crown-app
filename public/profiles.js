@@ -332,6 +332,7 @@ let impParsed = null;
 let impBot = null; // a recognized bot file: { format, profiles }
 function impAnalyze() {
   let text = $('#impText').value.trim();
+  if (typeof CustomFmt !== 'undefined') CustomFmt.install();
   impBot = typeof BotFormats !== 'undefined' ? BotFormats.read(text, parseDelimited) : null;
   if (impBot) {
     const n = impBot.profiles.length, cat = $('#impCat').value;
@@ -585,15 +586,20 @@ const EXP_FORMATS = () => [
   ...(typeof BotFormats !== 'undefined' ? BotFormats.FORMATS.map(f => ({ id: f.id, name: f.name, sub: f.ext, icon: botIcon(f) })) : []),
   { id: 'csv', name: 'Spreadsheet', sub: '.csv', icon: '<span class="boticon" style="background:#323a4c">≡</span>' },
   { id: 'json', name: 'Kingpin', sub: '.json', icon: '<span class="boticon" style="background:#323a4c">{ }</span>' },
+  ...(typeof openCustomFmt === 'function' ? [{ id: '__teach', name: 'Another bot…', sub: 'teach Kingpin', icon: '<span class="boticon" style="background:transparent;border:1px dashed var(--line);color:var(--muted)">+</span>' }] : []),
 ];
 function renderExport() {
+  if (typeof CustomFmt !== 'undefined') CustomFmt.install();   // bots taught on any device
   $('#expScope').innerHTML = [['sel', `Selected (${selected.size})`], ['view', `Current view (${visibleProfiles().length})`], ['all', `All (${state.profiles.length})`]].map(([v, l]) => `<button class="chip ${EXP.scope === v ? 'on' : ''}" data-v="${v}" ${v === 'sel' && !selected.size ? 'disabled' : ''}>${l}</button>`).join('');
-  $('#expFmt').innerHTML = EXP_FORMATS().map(f => `<button class="fmttile ${EXP.fmt === f.id ? 'on' : ''}" data-v="${f.id}">${f.icon}<span class="fn">${esc(f.name)}</span><span class="fs">${esc(f.sub)}</span></button>`).join('');
+  if (!EXP_FORMATS().some(f => f.id === EXP.fmt)) EXP.fmt = 'csv';
+  $('#expFmt').innerHTML = EXP_FORMATS().map(f => `<button class="fmttile ${EXP.fmt === f.id ? 'on' : ''}" data-v="${f.id}">${f.icon}<span class="fn">${esc(f.name)}</span><span class="fs">${esc(f.sub)}</span></button>`).join('')
+    + (BotFormats.byId[EXP.fmt] && BotFormats.byId[EXP.fmt].custom ? `<div class="small muted" style="flex-basis:100%;margin-top:6px">${esc(BotFormats.byId[EXP.fmt].name)} was taught from one of its files. <button class="linkbtn" id="expFmtEdit">Check or change its matches</button></div>` : '');
+  if ($('#expFmtEdit')) $('#expFmtEdit').onclick = () => openCustomFmt(EXP.fmt);
   { const list = EXP.scope === 'sel' ? state.profiles.filter(p => selected.has(p.id)) : EXP.scope === 'view' ? visibleProfiles() : state.profiles; $('#expClash').innerHTML = clashHtml(list, EXP.scope === 'sel' ? 'expClashFix' : ''); if ($('#expClashFix')) $('#expClashFix').onclick = () => { keepOnePerCard(); renderExport(); }; }
   $('#expGo').textContent = 'Download' + (BotFormats && BotFormats.byId[EXP.fmt] ? ' for ' + BotFormats.byId[EXP.fmt].name : '');
 }
 $('#expScope').onclick = e => { const b = e.target.closest('[data-v]'); if (b && !b.disabled) { EXP.scope = b.dataset.v; renderExport(); } };
-$('#expFmt').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { EXP.fmt = b.dataset.v; try { localStorage.setItem('crown.expFmt', EXP.fmt); } catch (_) { } renderExport(); } };
+$('#expFmt').onclick = e => { const b = e.target.closest('[data-v]'); if (b && b.dataset.v === '__teach') { openCustomFmt(); return; } if (b) { EXP.fmt = b.dataset.v; try { localStorage.setItem('crown.expFmt', EXP.fmt); } catch (_) { } renderExport(); } };
 $('#exportBtn').onclick = () => { EXP.scope = selected.size ? 'sel' : 'view'; renderExport(); openDlg('dlgExport'); };
 $('#expGo').onclick = () => {
   const list = EXP.scope === 'sel' ? state.profiles.filter(p => selected.has(p.id)) : EXP.scope === 'view' ? visibleProfiles() : state.profiles;

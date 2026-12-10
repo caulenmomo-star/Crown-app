@@ -1,6 +1,11 @@
 /* Kingpin - release notes. Kingpin is in prerelease, so versions stay at 0.x until it's finished. */
 'use strict';
 const CHANGELOG = [
+  { v: '0.27.1', date: '2026-12-09', title: 'Refract + teach Kingpin any bot', items: [
+    'Refract: export profiles in Refract’s exact format, and Import recognizes Refract files.',
+    'Teach Kingpin any bot: Export → “Another bot…”. Paste (or load) one of the bot’s own exported files — JSON or CSV — and Kingpin works out which value is which and how the bot writes it (state as UT or Utah, phone with dashes, expiry as 12/31, yes/no switches…). Check the matches, name it, save. It’s then in Export and Import like the built-in bots, on all your devices.',
+    'Only the layout is saved — never the sample file’s cards, names or addresses.',
+  ] },
   { v: '0.27.0', date: '2026-12-09', title: 'A copy on your computer for when Kingpin Online is down', items: [
     'Mac / Windows app: it now keeps a copy of your Kingpin Online data on this computer too (Settings → This computer → “Keep a copy on this computer too”, on by default), updated every minute and when you close it.',
     'If Kingpin Online is ever down, the app opens that copy instead — unlock it with your account password and keep working. When Kingpin Online is back, what you changed is added to your account (edits too, not just new things) and the copy is refreshed. You can also open it by hand: Help → Open this computer’s copy.',

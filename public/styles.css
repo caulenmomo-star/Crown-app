@@ -1364,3 +1364,12 @@ dialog.mbread[open]{display:flex;flex-direction:column}
 @media (max-width:640px){.pkcsum{grid-template-columns:1fr 1fr}.pkcbox b{font-size:20px}}
 .pkcmore{margin:12px auto 0;display:block}
 .kdfb{border-color:var(--warnLine);background:rgba(240,180,60,.08)}
+/* Teach Kingpin a bot */
+.cfmap{margin-top:12px;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.cfmap .cfh,.cfmap .cfr{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1.3fr);gap:10px;align-items:center;padding:6px 10px}
+.cfmap .cfh{background:var(--panel2)}
+.cfmap .cfr+.cfr{border-top:1px solid var(--line)}
+.cfmap .cfp,.cfmap .cfv{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cfmap .cfr.un{opacity:.65}
+.cfmap select{width:100%}
+@media (max-width:640px){.cfmap .cfh{display:none}.cfmap .cfr{grid-template-columns:1fr 1fr}.cfmap .cfr select{grid-column:1/-1}}
