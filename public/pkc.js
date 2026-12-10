@@ -88,11 +88,11 @@ function pkcFwInfo(m) {
   return { real, to, subj: sm ? sm[1].replace(/\*+/g, '').trim() : '' };
 }
 async function pkcFwBodies(a, q, nm) {
-  let found = 0; q = q.sort((x, y) => y.r[0] - x.r[0]).slice(0, 1200);
+  let found = 0; q = q.sort((x, y) => y.r[0] - x.r[0]).slice(0, 400);
   for (let i = 0; i < q.length; i += 40) {
     PKC.prog = `${nm}: checking forwarded emails ${Math.min(i + 40, q.length)} of ${q.length}`; pkcRepaint();
     const part = q.slice(i, i + 40);
-    let res; try { res = await api('/api/imap/bodies', { account: accPayload(a), uids: part.map(x => x.r[0]), maxBytes: 60000 }); } catch (_) { continue; }
+    let res; try { res = await api('/api/imap/bodies', { account: accPayload(a), uids: part.map(x => x.r[0]), maxBytes: 30000 }); } catch (_) { continue; }
     for (const m of res.messages || []) {
       const it = part.find(x => x.r[0] === m.uid); if (!it) continue;
       const f = pkcFwInfo(m); if (!f) continue;
@@ -116,8 +116,12 @@ async function pkcScan(manual) {
       try {
         PKC.prog = `${nm}: listing emails…`; pkcRepaint();
         // every email's sender + subject (not a server search: Hide My Email rewrites senders, and servers search them differently)
-        const r = await api('/api/imap/uids', { account: accPayload(a) });
-        if (a.pkcUv !== r.uidValidity || (a.pkcV || 0) < 4) { a.pkcUv = r.uidValidity; a.pkcUid = 0; a.pkcV = 4; }
+        const fresh = !a.pkcUid || (a.pkcV || 0) < 4;
+        let r = await api('/api/imap/uids', fresh ? { account: accPayload(a) } : { account: accPayload(a), after: a.pkcUid });
+        if (a.pkcUv !== r.uidValidity || (a.pkcV || 0) < 4) {
+          a.pkcUv = r.uidValidity; a.pkcUid = 0; a.pkcV = 4;
+          if (!fresh) r = await api('/api/imap/uids', { account: accPayload(a) });   // the inbox was rebuilt: read it all once
+        }
         let need = r.uids.filter(u => u > (a.pkcUid || 0)); const fwq = [];
         // already loaded on the Emails page: use those, fetch only the rest
         const c = typeof mbCacheGet === 'function' ? await mbCacheGet(a.id + '|' + (a.folder || 'INBOX')) : null;
@@ -152,7 +156,12 @@ function pkcRepaint(full) {
 (function () {
   if (typeof syncAll !== 'function' || syncAll.__pkc) return;
   const s0 = syncAll;
-  syncAll = async function () { const r = await s0.apply(this, arguments); if ((state.imapAccounts || []).length) pkcScan(false).catch(() => { }); return r; };
+  syncAll = async function () {
+    const r = await s0.apply(this, arguments);
+    const due = state.settings.pkcScanned && Date.now() - (PKC.lastAuto || 0) > 30 * 6e4;   // only new mail, at most every 30 minutes
+    if (due && (state.imapAccounts || []).length) { PKC.lastAuto = Date.now(); pkcScan(false).catch(() => { }); }
+    return r;
+  };
   syncAll.__pkc = true;
 })();
 

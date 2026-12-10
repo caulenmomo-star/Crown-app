@@ -39,7 +39,7 @@ from email.header import decode_header, make_header
 from email.utils import getaddresses, parsedate_to_datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "0.26.6"  # prerelease - stays 0.x until Kingpin is finished
+VERSION = "0.26.7"  # prerelease - stays 0.x until Kingpin is finished
 HOST = "127.0.0.1"
 BASE_PORT = int(os.environ.get("CROWN_PORT", "8787"))
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -764,13 +764,18 @@ def mail_uids(req):
     acc = req.get("account") or {}
     folder = _mail_folder(req)
 
+    after = int(req.get("after") or 0) if str(req.get("after") or "0").isdigit() else 0
+
     def run(c):
         info = ensure_folder(c, folder, force=True)
-        typ, data = c["M"].uid("SEARCH", None, "ALL")
+        # "after": only emails newer than the last one already read (a few numbers instead of the whole inbox)
+        typ, data = c["M"].uid("SEARCH", None, "UID", "%d:*" % (after + 1)) if after else c["M"].uid("SEARCH", None, "ALL")
         if typ != "OK":
             raise UserError("The mail server rejected the search.")
         uids = [int(u) for u in (data[0].split() if data and data[0] else [])]
-        return {"ok": True, "folder": folder, "uidValidity": str(info.get("uidvalidity") or ""), "uids": uids}
+        if after:
+            uids = [u for u in uids if u > after]
+        return {"ok": True, "folder": folder, "uidValidity": str(info.get("uidvalidity") or ""), "uids": uids, "after": after}
 
     return with_retry(acc, run)
 

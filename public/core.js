@@ -1,6 +1,6 @@
 /* Kingpin - core: state, encryption, storage, server API, navigation, undo, shared helpers. */
 'use strict';
-const VERSION = '0.26.6'; // prerelease: stays 0.x until Kingpin is finished (see changelog.js)
+const VERSION = '0.26.7'; // prerelease: stays 0.x until Kingpin is finished (see changelog.js)
 const $ = (s, el) => (el || document).querySelector(s);
 // A filled-in profile form coming back (crowntools…/#kpform=…): take it out of the address before navigation sees it
 let KP_FORM_REPLY = '';
@@ -196,6 +196,10 @@ async function saveNow(opts) {
   if (!cryptoKey) return;
   if (saving) { saveTimer = setTimeout(saveNow, 300); return; }
   if (CLOUD && typeof syncing !== 'undefined' && syncing && !(opts && opts.force)) { pendingSave = true; return; } // saved when the email sync finishes
+  if (CLOUD && !(opts && opts.force) && !(opts && opts.newAuthKey)) {
+    const wait = 15000 - (Date.now() - lastCloudPut);
+    if (wait > 0) { pendingSave = true; saveTimer = setTimeout(saveNow, wait); return; }   // changes made in between go up together
+  }
   saving = true; pendingSave = false;
   try {
     if (CLOUD) await cloudSave(opts);
@@ -215,9 +219,12 @@ async function saveNow(opts) {
 }
 
 /* ---------- Kingpin Online: saving, pulling and merging between devices ---------- */
+let lastCloudPut = 0;
 async function cloudSave(opts) {
   for (let attempt = 0; attempt < 4; attempt++) {
     const json = JSON.stringify(state);
+    if (json === baseJSON && !(opts && opts.newAuthKey)) { lastSaveOk = true; setSaveStat('ok', 'Saved'); return; }   // nothing changed: nothing to send
+    lastCloudPut = Date.now();
     const blob = await encryptJSON(cryptoKey, salt, json);
     try {
       const body = { vault: blob, baseRev: rev };
@@ -264,7 +271,7 @@ async function pollRemote() {
   catch (e) { if (e.data && e.data.auth) lock('Your password was changed on another device. Unlock with the new password.'); }
 }
 setInterval(pollRemote, 30000);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; if (typeof idleLockCheck === 'function') idleLockCheck(); if (cryptoKey) pollRemote(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') { if (CLOUD && cryptoKey && pendingSave && !saving) saveNow({ force: true }); return; } if (typeof idleLockCheck === 'function') idleLockCheck(); if (cryptoKey) pollRemote(); });
 
 // Three-way merge: base = last version both sides agreed on. Records are matched by id;
 // whichever side changed a record wins (newest edit if both did); deletes on either side stick.

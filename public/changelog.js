@@ -1,6 +1,10 @@
 /* Kingpin - release notes. Kingpin is in prerelease, so versions stay at 0.x until it's finished. */
 'use strict';
 const CHANGELOG = [
+  { v: '0.26.7', date: '2026-12-09', title: 'Much lighter on Kingpin Online', items: [
+    'Kingpin Online uploads far less: changes go up together at most once every 15 seconds (right away when you leave the app), and nothing is sent when nothing changed.',
+    'PKC checks only ask your inbox for new emails (not the whole list) and run at most every 30 minutes after a sync; it opens far fewer forwarded emails.',
+  ] },
   { v: '0.26.6', date: '2026-12-08', title: 'Faster PKC page', items: [
     'PKC page is fast again: it drew every address and checked every profile against every address on each redraw — now it opens in a blink even with hundreds of addresses and thousands of profiles, shows 150 rows with “Show more”, and stays smooth while it checks your inboxes.',
     'Kingpin’s saved data got much smaller (PKC was keeping a long list per address it didn’t need). “Copy emails” copies the whole filtered list.',
