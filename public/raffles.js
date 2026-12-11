@@ -20,7 +20,8 @@ function rfRecord(r, inboxLabel) {
   const fresh = !x;
   if (!x) { x = { id: uid(), key, store: r.store, to: String(r.to || '').toLowerCase(), product: r.product, state: r.state, at, mids: [], createdAt: now }; L.unshift(x); }
   if (at >= (x.at || 0) || x.state === 'entered') { x.state = r.state; x.at = at; }
-  if (r.product && (!x.product || r.product.length > x.product.length)) x.product = r.product;
+  if (r.product && (!x.product || r.product.length > x.product.length || (x.cut && !r.cut)) && !x.renamed) { x.product = r.product; x.cut = !!r.cut; }
+  if (r.image && !x.image) x.image = r.image;
   if (r.deadline) x.deadline = r.deadline;
   if (r.link) x.link = r.link; if (r.code) x.code = r.code;
   x.subject = r.subject; x.inbox = inboxLabel || x.inbox || ''; x.mids.push(r.messageId); x.updatedAt = now;
@@ -84,6 +85,7 @@ PAGES.raffles = {
   render() {
     const pg = $('#pg-raffles'); if (!pg) return;
     if (rfAutoDone()) save();
+    setTimeout(rfFixNames, 300);
     const all = rfList(), q = RF.q.trim().toLowerCase();
     const groups = { won: all.filter(x => rfStatus(x) === 'todo'), done: all.filter(x => ['bought', 'skipped'].includes(rfStatus(x))), missed: all.filter(x => rfStatus(x) === 'missed'), entered: all.filter(x => x.state === 'entered'), lost: all.filter(x => x.state === 'lost') };
     groups.won.sort((a, b) => (a.deadline || 9e15) - (b.deadline || 9e15));
@@ -107,8 +109,13 @@ PAGES.raffles = {
 function rfCard(x) {
   const st = rfStatus(x), p = rfProfile(x), a = rfAccount(x), o = x.orderId && state.orders.find(y => y.id === x.orderId);
   const urgent = st === 'todo' && x.deadline && x.deadline - Date.now() < 2 * 36e5;
+  const name = x.product || x.subject || 'Drawing';
   return `<div class="card rfcard ${st}" data-rf="${x.id}">
-    <div class="rfhead">${storeBadge(x.store)}<b class="rfprod">${esc(x.product || x.subject || 'Drawing')}</b></div>
+    <button class="ghost sm rfx" data-rfact="del" data-id="${x.id}" title="Remove from the list" aria-label="Remove">✕</button>
+    <div class="rfhead">${x.image ? `<img class="rfimg" src="${esc(x.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
+      <div class="rftitle">${storeBadge(x.store)}<b class="rfprod">${esc(name)}${x.cut ? '…' : ''}</b>
+        ${x.cut ? `<div class="small" style="color:var(--warn)">${esc(rfStoreLabel(x))} cut this name short in the email. <button class="linkbtn" data-rfact="rename" data-id="${x.id}">Name it</button></div>` : `<button class="linkbtn small rfren" data-rfact="rename" data-id="${x.id}">Rename</button>`}
+        ${x.subject && x.subject !== name ? `<div class="small faint rfsubj">Email: “${esc(x.subject)}”</div>` : ''}</div></div>
     <div class="rfmeta small">
       <div><span class="muted">Account</span> <span class="mono">${esc(x.to || '—')}</span>${a ? ' <span class="faint">· login saved</span>' : ''}</div>
       ${p ? `<div><span class="muted">Profile</span> ${esc(p.name)}${p.cardNumber ? ` · <span class="mono">•••• ${esc(String(p.cardNumber).slice(-4))}</span>` : ''}</div>` : ''}
@@ -122,12 +129,12 @@ function rfCard(x) {
         ${a && a.password ? `<button class="sm" data-rfact="login" data-id="${x.id}">Copy login</button>` : ''}
         <button class="sm" data-rfact="done" data-id="${x.id}">Checked out</button><button class="sm ghost" data-rfact="skip" data-id="${x.id}">Skip</button>`
       : `${['bought', 'skipped', 'missed'].includes(st) && x.state === 'won' ? `<button class="sm ghost" data-rfact="undo" data-id="${x.id}">Back to “to check out”</button>` : ''}`}
-      <button class="sm ghost" data-rfact="del" data-id="${x.id}" title="Remove from the list">✕</button>
     </div></div>`;
 }
 async function rfAct(act, id) {
   const x = rfList().find(y => y.id === id); if (!x) return;
   if (act === 'code') return copyText(x.code, 'Code');
+  if (act === 'rename') { const v = await askText('What item is this?', x.product || '', { placeholder: 'e.g. Pokémon TCG: Mega Evolution Ascended Heroes Elite Trainer Box', ok: 'Save' }); if (!v || !v.trim()) return; x.product = v.trim(); x.cut = false; x.renamed = true; }
   if (act === 'login') { const a = rfAccount(x); return copyText(`${a.email}:${a.password}`, 'Login'); }
   if (act === 'order') { const o = state.orders.find(y => y.id === x.orderId); if (o && typeof openOrder === 'function') { go('orders'); setTimeout(() => openOrder(o.id), 120); } return; }
   if (act === 'deadline') {
@@ -151,6 +158,31 @@ async function rfAddByHand() {
   const ms = dl ? Parser.raffleDeadline(/^\d+\s*(h|hours?|d|days?)/i.test(dl) ? 'within ' + dl : 'by ' + dl, new Date().toISOString()) : 0;
   rfRecord({ state: 'won', store: sk, product: product || '', deadline: ms, link: '', code: '', sentAt: new Date().toISOString(), subject: 'Added by hand', to: to.trim(), messageId: 'manual:' + uid() }, 'by hand');
   RF.tab = 'won'; save(); PAGES.raffles.render();
+}
+let rfFixing = false;
+async function rfFixNames() {
+  if (rfFixing || typeof api !== 'function') return;
+  const todo = rfList().filter(x => !x.fixed && !x.renamed && (x.mids || []).some(m => m && !/^manual:/.test(m)) && (!x.image || x.cut || /(\.{2,}|…)$/.test(x.product || '') || (x.product || '').length < 40)).slice(0, 12);
+  if (!todo.length) return;
+  const accs = (state.imapAccounts || []).filter(a => a.enabled !== false && a.host && a.user); if (!accs.length) return;
+  rfFixing = true; let changed = 0;
+  try {
+    for (const x of todo) {
+      x.fixed = Date.now();
+      const mid = (x.mids || []).filter(m => m && !/^manual:/.test(m)).slice(-1)[0];
+      const order = accs.slice().sort((a, b) => ((b.label || b.user) === x.inbox) - ((a.label || a.user) === x.inbox));
+      for (const a of order) {
+        try {
+          const s = await api('/api/imap/search', { account: accPayload(a), messageId: mid }); if (!s.uids || !s.uids.length) continue;
+          const b = await api('/api/imap/bodies', { account: accPayload(a), uids: s.uids.slice(0, 1), maxBytes: 300000 });
+          const m = (b.messages || [])[0]; if (!m) continue;
+          const r = Parser.raffleInfo(Object.assign({}, m, { messageId: mid }));
+          if (r) { if (r.product && (r.product.length > (x.product || '').length || (x.cut && !r.cut) || /(\.{2,}|…)$/.test(x.product || ''))) { x.product = r.product; x.cut = !!r.cut; changed++; } else if (r.cut) { x.cut = true; changed++; } if (r.image && !x.image) { x.image = r.image; changed++; } if (r.link && !x.link) x.link = r.link; }
+          break;
+        } catch (_) { }
+      }
+    }
+  } finally { rfFixing = false; save(); if (changed && $('#pg-raffles') && !$('#pg-raffles').hidden) PAGES.raffles.render(); }
 }
 // the number on the Raffles tab and in the sidebar
 function rfBadge() { return rfTodo().length; }

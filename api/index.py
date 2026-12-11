@@ -39,7 +39,7 @@ from email.header import decode_header, make_header
 from email.utils import getaddresses, parsedate_to_datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "0.27.1"  # prerelease - stays 0.x until Kingpin is finished
+VERSION = "0.27.2"  # prerelease - stays 0.x until Kingpin is finished
 HOST = "127.0.0.1"
 BASE_PORT = int(os.environ.get("CROWN_PORT", "8787"))
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -1121,12 +1121,18 @@ def mail_search(req):
     acc = req.get("account") or {}
     folder = _mail_folder(req)
     q = str(req.get("q") or "").strip()[:200]
-    if not q:
+    mid = str(req.get("messageId") or "").strip()[:300]
+    if not q and not mid:
         return {"ok": True, "uids": []}
 
     def run(c):
         M = c["M"]
         ensure_folder(c, folder, force=True)
+        if mid:   # one email, by its Message-ID header
+            if re.search(r'["\\\r\n]', mid):
+                raise UserError("Bad message id.")
+            typ, data = M.uid("SEARCH", None, "HEADER", "Message-ID", imap_quote(mid))
+            return {"ok": True, "uids": [int(u) for u in (data[0].split() if typ == "OK" and data and data[0] else [])]}
         try:
             M.literal = q.encode("utf-8")
             typ, data = M.uid("SEARCH", "CHARSET", "UTF-8", "TEXT")

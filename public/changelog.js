@@ -1,6 +1,11 @@
 /* Kingpin - release notes. Kingpin is in prerelease, so versions stay at 0.x until it's finished. */
 'use strict';
 const CHANGELOG = [
+  { v: '0.27.2', date: '2026-12-10', title: 'Raffles show the whole item name', items: [
+    'Raffles: Target cuts long item names short in its emails (“Pokémon Trading Card Game : Me…”). Kingpin now finds the whole name elsewhere in the email (the item picture’s description) and shows the item’s picture on the card.',
+    'Raffles already in your list are re-read from their emails once to fix their names. If a store gives no full name anywhere, the card says so and you can name it; any raffle can be renamed.',
+    'Each card shows the email’s subject line too, the name wraps instead of being cut off, and the ✕ sits in the corner.',
+  ] },
   { v: '0.27.1', date: '2026-12-09', title: 'Refract + teach Kingpin any bot', items: [
     'Refract: export profiles in Refract’s exact format, and Import recognizes Refract files.',
     'Teach Kingpin any bot: Export → “Another bot…”. Paste (or load) one of the bot’s own exported files — JSON or CSV — and Kingpin works out which value is which and how the bot writes it (state as UT or Utah, phone with dashes, expiry as 12/31, yes/no switches…). Check the matches, name it, save. It’s then in Export and Import like the built-in bots, on all your devices.',

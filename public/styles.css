@@ -1373,3 +1373,11 @@ dialog.mbread[open]{display:flex;flex-direction:column}
 .cfmap .cfr.un{opacity:.65}
 .cfmap select{width:100%}
 @media (max-width:640px){.cfmap .cfh{display:none}.cfmap .cfr{grid-template-columns:1fr 1fr}.cfmap .cfr select{grid-column:1/-1}}
+.rfcard{position:relative}
+.rfcard .rfx{position:absolute;top:8px;right:8px;width:30px;height:30px;padding:0;color:var(--faint)}
+.rfcard .rfhead{display:flex;gap:12px;align-items:flex-start;padding-right:30px}
+.rfcard .rfimg{width:64px;height:64px;object-fit:contain;border-radius:10px;background:#fff;flex:none}
+.rfcard .rftitle{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}
+.rfcard .rfprod{white-space:normal;overflow-wrap:anywhere}
+.rfcard .rfsubj{overflow-wrap:anywhere}
+.rfcard .rfren{opacity:.7}

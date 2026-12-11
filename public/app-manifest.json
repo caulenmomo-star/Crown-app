@@ -50,8 +50,8 @@
    "size": 2160
   },
   "changelog.js": {
-   "sha256": "2e0e9e9e86f016a122eff15f981a651c662ec8b8baaf243428b768a617dfa55c",
-   "size": 55027
+   "sha256": "d27a6e4285be00a465334cdbd83455aefb7ee7a82312d4c2502f0d496489292d",
+   "size": 55690
   },
   "checkin.js": {
    "sha256": "33daf4b11b05f7e59f29f6a21a3e5fde6759fc164e6211d0655705e2cfa43e93",
@@ -62,7 +62,7 @@
    "size": 6418
   },
   "core.js": {
-   "sha256": "feef61e36418244fe8839e483dff01167ba2e372390066eb95b66c4feafc342e",
+   "sha256": "64c41f018fcbc4eec43f595d8ea46230a6444eacc82b5ceeff6f090b97d97803",
    "size": 57476
   },
   "ct-icon-180.png": {
@@ -194,8 +194,8 @@
    "size": 103084
   },
   "parser.js": {
-   "sha256": "228831677c677584ee9272a5a2e0cf86960cc2d74d906de002e5c031ba851fc4",
-   "size": 80322
+   "sha256": "692f6a8be616efbbc2f4abf9b952e1aa6463fbb95c4273494c9b770a931e2e1c",
+   "size": 81788
   },
   "pforms.js": {
    "sha256": "29f6239ae0677939d69d835d60a0fcdb4657581048c4a435daee0b7802162456",
@@ -234,8 +234,8 @@
    "size": 7854
   },
   "raffles.js": {
-   "sha256": "a8a0479800a5f8a4517cfae5a865c5350d5216d8cc395bbecb3e24438bccc191",
-   "size": 15047
+   "sha256": "90cf8c0009225836aff022b6896afc5836516232accab2b254abd16b2a1be205",
+   "size": 17877
   },
   "refund.html": {
    "sha256": "2d0b2f8818f6f0c1b0957b5ee287b7499b1235a8fe979e72aaf7b27a3d5c9593",
@@ -270,8 +270,8 @@
    "size": 5186
   },
   "styles.css": {
-   "sha256": "0787873d0fca9e57daf3ec5d544853339e914035ee89563e0218b0c5539bd6c7",
-   "size": 105708
+   "sha256": "5d7c48de9687aa04dd3f998071549b1f121298b1ff40d0c5df8751b4a7fe1fa3",
+   "size": 106243
   },
   "sw.js": {
    "sha256": "d862586d8fb98182205e395017e48844782b5db2870e8588a53eaa0d53662f72",
@@ -377,5 +377,5 @@
   "/api/update/check",
   "/api/vault"
  ],
- "version": "0.27.1"
+ "version": "0.27.2"
 }

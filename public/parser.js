@@ -864,7 +864,7 @@
   // a raffle / drawing email from a store: { state: 'won' | 'entered' | 'lost', store, product, deadline, link, code }
   function raffleInfo(m) {
     const subject = String(m.subject || ''), from = String(m.from || '');
-    const html = String(m.html || ''), text = String(m.text || '') || htmlToText(html, []);
+    const html = String(m.html || ''), imgs = [], htext = html ? htmlToText(html, imgs) : '', text = String(m.text || '') || htext;
     const store = detectStore(from, subject, text.slice(0, 3000));
     if (store === 'other') return null;
     const head = (subject + ' \n ' + text.slice(0, 1500)).replace(/\s+/g, ' ');
@@ -886,7 +886,25 @@
       const line = text.split(/\n+/).map(x => x.trim()).find(x => x.length > 8 && x.length < 120 && /pok[eé]mon|trading card|collection|elite trainer|booster|bundle|box|\betb\b|figure|plush|console|edition/i.test(x) && !/https?:/.test(x));
       product = line || '';
     }
-    product = product.replace(/\s+/g, ' ').replace(/[\s.…]+$/, '').slice(0, 120);
+    // stores cut long names short ("Pokémon Trading Card Game: Sca…"): find the whole name elsewhere in the email -
+    // a picture's description, a link, another line - that starts the same way
+    let cut = /(\.{2,}|…)\s*$/.test(product) || /(\.{2,}|…)/.test(subject);
+    product = product.replace(/\s+/g, ' ').replace(/[\s.…]+$/, '');
+    const key = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+    const pk = key(product);
+    if (pk.length >= 8) {
+      const cands = [];
+      for (const im of imgs) if (im.alt) cands.push(decodeEntities(im.alt));
+      for (const a of html.matchAll(/<a\b[^>]*>([\s\S]{0,600}?)<\/a>/gi)) cands.push(decodeEntities(a[1].replace(/<[^>]+>/g, ' ')));
+      for (const l of (htext + '\n' + text).split(/\n+/)) cands.push(l);
+      let best = '';
+      for (let c of cands) { c = String(c).replace(/\s+/g, ' ').trim(); if (c.length > product.length && c.length < 200 && key(c).startsWith(pk) && !/(\.{2,}|…)\s*$/.test(c) && c.length > best.length) best = c; }
+      if (best) { product = best; cut = false; }
+    }
+    product = product.slice(0, 160);
+    // the item's picture (a product image near the top, not a logo or tracking pixel)
+    const pic = imgs.find(im => productImage(im, true) && (!im.alt || key(im.alt).startsWith(pk.slice(0, 10)) || /product|item|scene7|target\.scene7|pokemoncenter|i5\.walmartimages|pisces/i.test(im.src)));
+    const image = pic ? pic.src : '';
     // the button to buy: link text like "Complete purchase", "Shop now", "Redeem", "View item"
     let link = '';
     for (const a of html.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]{0,400}?)<\/a>/gi)) {
@@ -894,7 +912,7 @@
       if (/^https?:/i.test(a[1]) && /complete|purchase|buy|check ?out|shop now|claim|redeem|view item|add to cart|get (?:it|yours)|accept|start shopping|go to cart|reserve/i.test(label)) { link = a[1].replace(/&amp;/g, '&'); break; }
     }
     if (!link) { const u = (text.match(/https?:\/\/[^\s)<>"']+/g) || []).find(x => /target\.com|pokemoncenter\.com|walmart\.com|bestbuy\.com|click\./i.test(x)); if (u) link = u; }
-    return { state, store, product, deadline, link, code, sentAt: sent, subject: subject.slice(0, 200), to: (m.to || [])[0] || '', messageId: m.messageId || '' };
+    return { state, store, product, cut, image, deadline, link, code, sentAt: sent, subject: subject.slice(0, 200), to: (m.to || [])[0] || '', messageId: m.messageId || '' };
   }
   const raffleSubject = s => RAFFLE_WON.test(String(s || '')) || RAFFLE_ENTERED.test(String(s || '')) || RAFFLE_LOST.test(String(s || '')) || RAFFLE_WORDS.test(String(s || ''));
   const API = { bodyCancelled, raffleInfo, raffleDeadline, raffleSubject, extractPayDeadline, paymentEvent, extractReleaseDate, isPreorderMail, cancelReason, detectStoreFull, isShopifySubject, shopName, extractEtaEnd, houseSig, sameHouse, cleanStreet, dl, extractPayment, extractDeliveredOn, extractShortRecipient, cleanPlain, settlePrices, extractSubtotal, productImage, STORES, storeInfo, SUBJECT_KEYWORDS, SUBJECT_PATTERNS, classifyStatus, htmlToText, decodeEntities, detectStore, extractOrderNumber, normOrderNo, extractTotal, extractItems, extractAddress, parseAddress, extractName, extractEta, detectCarrier, trackingUrl, extractTracking, extractLast4, normStreet, normUnit, splitUnit, senderKey, isNonStoreSender, looksLikeOrderMail, zip5, houseKey, unitKey, parseOrderEmail, isoFrom };
