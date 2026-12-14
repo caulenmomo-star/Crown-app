@@ -1,4 +1,4 @@
-/* Kingpin - profile files for checkout bots: Valor, Hayha, Stellar, Shikari, AYCD, Refract and Banana ACO (plus any bot taught in customfmt.js).
+/* Kingpin - profile files for checkout bots: Valor, Hayha, Stellar, Shikari, AYCD, Polar, Refract and Banana ACO (plus any bot taught in customfmt.js).
    Each format can read a bot's export into Kingpin profiles and write profiles back out in that bot's exact layout. */
 'use strict';
 const BotFormats = (() => {
@@ -111,6 +111,21 @@ const BotFormats = (() => {
         const rows = list.map(view).map(v => [v.name, v.ship.first, v.ship.last, v.email, v.emailPassword, v.phone, v.card.num, v.card.mm ? String(+v.card.mm) : '', v.card.yyyy, v.card.cvv, v.ship.a1, v.ship.a2, v.ship.city, v.ship.state, v.ship.zip, v.ship.country,
           ...(v.same ? ['', '', '', '', '', '', '', ''] : [v.bill.first, v.bill.last, v.bill.a1, v.bill.a2, v.bill.city, v.bill.state, v.bill.zip, v.bill.country])]);
         return [this.HEAD, ...rows].map(r => r.map(csvCell).join(',')).join('\n') + '\n';
+      },
+    },
+    {
+      // Polar: AYCD's profile layout inside { polarExport: { version, kind: 'profiles', format: 'aycd', profileGroup, exportedAt, profiles: [...] } }
+      id: 'polar', name: 'Polar', ext: '.polar.json', color: '#60a5fa', ink: '#06182e', mark: 'Po',
+      detect: j => !!(j && j.polarExport && Array.isArray(j.polarExport.profiles)),
+      read: j => byId.aycd.read(j.polarExport.profiles.map(v => {
+        const fix = a => a && Object.assign({}, a, { email: String(a.email || '').replace(/[\s,;]+$/, '') });
+        return Object.assign({}, v, { shippingAddress: fix(v.shippingAddress), billingAddress: fix(v.billingAddress) });
+      })),
+      write: list => {
+        const cats = [...new Set(list.map(p => p.categoryId || ''))];
+        const group = cats.length === 1 && typeof catName === 'function' && cats[0] ? catName(cats[0]) : 'Kingpin';
+        const profiles = JSON.parse(byId.aycd.write(list)).map(v => Object.assign(v, { paymentDetails: Object.assign(v.paymentDetails, { cardType: v.paymentDetails.cardType === 'Card' ? '' : v.paymentDetails.cardType }) }));
+        return JSON.stringify({ polarExport: { version: 1, kind: 'profiles', format: 'aycd', profileGroup: group, exportedAt: new Date().toISOString(), profiles } }, null, 2);
       },
     },
     {

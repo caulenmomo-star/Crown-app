@@ -2,6 +2,10 @@
 
 Kingpin is in prerelease, so versions stay at 0.x until it’s finished.
 
+## v0.27.3 — Polar (2026-12-14)
+
+- Polar: export profiles in Polar’s format (the profile group is named after the category you export), and Import recognizes Polar files.
+
 ## v0.27.2 — Raffles show the whole item name (2026-12-10)
 
 - Raffles: Target cuts long item names short in its emails (“Pokémon Trading Card Game : Me…”). Kingpin now finds the whole name elsewhere in the email (the item picture’s description) and shows the item’s picture on the card.

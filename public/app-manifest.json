@@ -30,8 +30,8 @@
    "size": 16651
   },
   "botformats.js": {
-   "sha256": "f5c01144dd2b36aa341aa5de51556cea64c6be0b0c53c380a8fbc8b58be97971",
-   "size": 21574
+   "sha256": "1098e3f36dd37ae99e45f467897008f051799d14449ae8242c5bdcc3e2afb597",
+   "size": 22856
   },
   "builder.js": {
    "sha256": "59d91e0b4fba315819a95bfa6d81900ca84683e1028e827644186d3aebe5cde7",
@@ -50,8 +50,8 @@
    "size": 2160
   },
   "changelog.js": {
-   "sha256": "d27a6e4285be00a465334cdbd83455aefb7ee7a82312d4c2502f0d496489292d",
-   "size": 55690
+   "sha256": "d66bcc84c3996fe7a3df5be0d695a0828ff6a48e995f0f7f3b8394bbce151b9d",
+   "size": 55904
   },
   "checkin.js": {
    "sha256": "33daf4b11b05f7e59f29f6a21a3e5fde6759fc164e6211d0655705e2cfa43e93",
@@ -62,7 +62,7 @@
    "size": 6418
   },
   "core.js": {
-   "sha256": "64c41f018fcbc4eec43f595d8ea46230a6444eacc82b5ceeff6f090b97d97803",
+   "sha256": "567bd24ffcefa30de682edbff573ae43a0e0c6853be911781b070004ce79c508",
    "size": 57476
   },
   "ct-icon-180.png": {
@@ -114,8 +114,8 @@
    "size": 18741
   },
   "index.html": {
-   "sha256": "971ea3e9724c7ceec168ed43c654c3fbe8bea5fe48f4c021b2739cab8eb2138b",
-   "size": 34257
+   "sha256": "8b23e33598ff0f474a76fa0ef545097a078548c7b3df50c855341a20fcbc1a10",
+   "size": 34264
   },
   "install.css": {
    "sha256": "f0f1e17e621604747b95349dbdd9764ecc77e21e4d614df317c88b35e73b44ca",
@@ -377,5 +377,5 @@
   "/api/update/check",
   "/api/vault"
  ],
- "version": "0.27.2"
+ "version": "0.27.3"
 }
